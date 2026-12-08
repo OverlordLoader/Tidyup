@@ -10,7 +10,13 @@ final class BoardScene: SKScene {
     private var eventQueue: [GameEvent] = []
     private var animating = false
     private var needsLayout = false
-    var reduceMotion = false
+    var reduceMotion = false {
+        didSet {
+            if reduceMotion {
+                children.filter { $0.name == "ambient" }.forEach { $0.removeFromParent() }
+            } else if oldValue && view != nil { startAmbientBubbles() }
+        }
+    }
     private let palette = Palette.all
 
     private var tubeW: CGFloat = 68
@@ -77,6 +83,7 @@ final class BoardScene: SKScene {
             let b = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
                                  size: CGSize(width: 26, height: 26))
             b.colorBlendFactor = 1
+            b.name = "ambient"
             b.alpha = 0.10
             b.position = CGPoint(x: CGFloat.random(in: 0...size.width),
                                  y: CGFloat.random(in: 0...size.height))
@@ -118,7 +125,7 @@ final class BoardScene: SKScene {
     private func renderAll() {
         for (i, node) in tubeNodes.enumerated() where i < visualTubes.count {
             node.render(visualTubes[i], palette: palette)
-            node.setSelected(false)
+            node.setSelected(engine?.selected == i)
             node.setScale(1.0)
             node.zRotation = 0
         }

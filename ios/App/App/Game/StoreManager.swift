@@ -25,9 +25,22 @@ final class StoreManager: ObservableObject {
 
     private var updateListener: Task<Void, Error>?
     private let defaults: UserDefaults
+    private let inventoryFile: URL
     private struct Inventory: Codable {
         var count: Int
         var credited: Set<UInt64> = []
+        var revokedEntitlements: Set<UInt64> = []
+
+        init(count: Int) { self.count = count }
+
+        private enum CodingKeys: String, CodingKey { case count, credited, revokedEntitlements }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            count = try values.decode(Int.self, forKey: .count)
+            credited = try values.decode(Set<UInt64>.self, forKey: .credited)
+            revokedEntitlements = try values.decodeIfPresent(Set<UInt64>.self, forKey: .revokedEntitlements) ?? []
+        }
     }
     private var inventory: Inventory
     private var inventoryReadable = true
@@ -38,10 +51,16 @@ final class StoreManager: ObservableObject {
         static let inventory = "tidyup.store.inventory.v1"
     }
 
-    init(defaults d: UserDefaults = .standard, listenForTransactions: Bool = true) {
+    init(defaults d: UserDefaults = .standard, listenForTransactions: Bool = true,
+         inventoryFile: URL? = nil) {
         defaults = d
-        if let data = d.data(forKey: Keys.inventory) {
-            if let saved = try? JSONDecoder().decode(Inventory.self, from: data), saved.count >= 0 {
+        let file = inventoryFile ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("TidyUp/inventory-v1.json")
+        self.inventoryFile = file
+        let exists = FileManager.default.fileExists(atPath: file.path)
+        let data = exists ? (try? Data(contentsOf: file)) : d.data(forKey: Keys.inventory)
+        if exists || data != nil {
+            if let data, let saved = try? JSONDecoder().decode(Inventory.self, from: data), saved.count >= 0 {
                 inventory = saved
             } else {
                 inventory = Inventory(count: 0)
@@ -133,26 +152,34 @@ final class StoreManager: ObservableObject {
     /// Preserve an earned ad reward even if the board is busy or has no safe
     /// completion. The normal authorization path spends it only on success.
     @MainActor
-    func grantRewardedBooster() {
-        guard inventoryReadable else { lastError = "Your booster balance could not be read. Please contact support before purchasing more."; return }
-        inventory.count += 1
-        persistInventory()
+    @discardableResult
+    func grantRewardedBooster() -> Bool {
+        var next = inventory
+        next.count += 1
+        do { try persistInventory(next); return true }
+        catch { lastError = "Your booster balance could not be saved. Please free some storage and try again."; return false }
     }
 
     /// Consumes one owned Magic Pour booster. Returns false if none owned.
     @MainActor
     func consumeBooster() -> Bool {
         guard inventoryReadable, inventory.count > 0 else { return false }
-        inventory.count -= 1
-        persistInventory()
-        return true
+        var next = inventory
+        next.count -= 1
+        do { try persistInventory(next); return true }
+        catch { lastError = "Your booster balance could not be saved. No booster was spent."; return false }
     }
 
-    private func persistInventory() {
+    private func persistInventory(_ next: Inventory) throws {
         // Balance and delivered IDs are one record: a replay cannot separate
         // the credited transaction from its balance, including after relaunch.
-        guard let data = try? JSONEncoder().encode(inventory) else { return }
-        defaults.set(data, forKey: Keys.inventory)
+        guard inventoryReadable else { throw StoreError.persistenceUnavailable }
+        let data = try JSONEncoder().encode(next)
+        try FileManager.default.createDirectory(at: inventoryFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Atomic file replacement completes before StoreKit.finish. UserDefaults
+        // alone can defer its disk flush until after a transaction is finished.
+        try data.write(to: inventoryFile, options: .atomic)
+        inventory = next
         magicPourCount = inventory.count
     }
 
@@ -181,15 +208,19 @@ final class StoreManager: ObservableObject {
     func applyVerifiedTransaction(id: UInt64, productID: String, revoked: Bool) throws {
         switch productID {
         case Self.removeAdsID:
-            removeAds = !revoked
+            var next = inventory
+            if revoked { next.revokedEntitlements.insert(id) }
+            try persistInventory(next)
+            removeAds = !revoked && !inventory.revokedEntitlements.contains(id)
             defaults.set(removeAds, forKey: Keys.removeAds)
         case Self.magicPourPackID:
             guard inventoryReadable else { throw StoreError.persistenceUnavailable }
             // A refund is never a new delivery. Retain its ID so a stale replay
             // cannot grant it later; do not remove legitimately earned rewards.
-            guard inventory.credited.insert(id).inserted else { return }
-            if !revoked { inventory.count += 5 }
-            persistInventory()
+            var next = inventory
+            guard next.credited.insert(id).inserted else { return }
+            if !revoked { next.count += 5 }
+            try persistInventory(next)
         default:
             break
         }
@@ -202,7 +233,8 @@ final class StoreManager: ObservableObject {
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
                transaction.productID == Self.removeAdsID,
-               transaction.revocationDate == nil {
+               transaction.revocationDate == nil,
+               !inventory.revokedEntitlements.contains(transaction.id) {
                 entitled = true
             }
         }

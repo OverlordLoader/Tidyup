@@ -10,16 +10,29 @@ final class SoundManager {
         case click, pour, pop, complete, win, error
     }
 
-    var enabled: Bool = true
+    var enabled: Bool = true {
+        didSet {
+            if !enabled { players.forEach { $0.stop() }; players.removeAll() }
+        }
+    }
 
     private var players: [AVAudioPlayer] = []
     private let maxPlayers = 6
     private let sampleRate: Double = 44100
 
-    private init() {}
+    private init() {
+        // Respect the silent switch and other audio instead of interrupting it.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    }
 
     func play(_ effect: Effect) {
         guard enabled else { return }
+        players.removeAll { !$0.isPlaying }
+        // Ignore excess taps instead of cutting an ongoing completion sound.
+        if players.count >= maxPlayers {
+            guard effect == .win else { return }
+            players.removeFirst().stop()
+        }
         let data: Data
         switch effect {
         case .click:
@@ -42,10 +55,6 @@ final class SoundManager {
         player.prepareToPlay()
         player.play()
         players.append(player)
-        players = players.filter { $0.isPlaying }
-        if players.count > maxPlayers {
-            players.removeFirst(players.count - maxPlayers)
-        }
     }
 
     // MARK: - Synthesis

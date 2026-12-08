@@ -69,7 +69,9 @@ struct BoardLayout {
         let segmentHeight = 46 * scale
         self.width = width
         self.segmentHeight = segmentHeight
-        let gapX = 20 * scale
+        // A short viewport may shrink art more than touch targets. Keep tube
+        // centers at least 48pt apart so 44pt accessible controls don't overlap.
+        let gapX = max(20 * scale, 48 - width)
         let gapY = 30 * scale
         let height = segmentHeight * CGFloat(tubeCapacity) + 30
         let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY

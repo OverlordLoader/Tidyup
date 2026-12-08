@@ -69,8 +69,9 @@ struct GameView: View {
                 Button("Watch Ad for Free") {
                     AdsManager.shared.showRewarded { earned in
                         if earned {
-                            store.grantRewardedBooster()
-                            engine.magicPour(authorize: { store.consumeBooster() })
+                            if store.grantRewardedBooster() {
+                                engine.magicPour(authorize: { store.consumeBooster() })
+                            }
                         } else {
                             store.lastError = "No reward was earned. The ad may be unavailable; you can keep playing and try again later."
                         }
@@ -93,10 +94,10 @@ struct GameView: View {
                 Text("Watch a short ad to undo your last 3 moves at once.")
             }
             .alert("Tidy Up!", isPresented: Binding(
-                get: { store.lastError != nil && !showSettings },
-                set: { if !$0 { store.lastError = nil } })) {
-                Button("OK", role: .cancel) { store.lastError = nil }
-            } message: { Text(store.lastError ?? "") }
+                get: { (store.lastError != nil || progress.recoveryNotice != nil) && !showSettings },
+                set: { if !$0 { store.lastError = nil; progress.acknowledgeRecovery() } })) {
+                Button("OK", role: .cancel) { store.lastError = nil; progress.acknowledgeRecovery() }
+            } message: { Text(store.lastError ?? progress.recoveryNotice ?? "") }
         }
         .toolbar(.hidden, for: .navigationBar)
     }

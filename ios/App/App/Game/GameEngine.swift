@@ -71,7 +71,7 @@ final class GameEngine: ObservableObject {
                 history = saved.history
                 completedNotified = Set(tubes.indices.filter { tubes[$0].isComplete })
             } else {
-                progress.clearRun(level: levelIndex)
+                progress.preserveInvalidRun(level: levelIndex)
             }
         }
     }
@@ -179,8 +179,6 @@ final class GameEngine: ObservableObject {
             onEvent?(.levelWon(stars: lastStars))
         }
         saveRun()
-        SoundManager.shared.play(.complete)
-        Haptics.complete()
         return true
     }
 

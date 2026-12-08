@@ -23,6 +23,8 @@ enum Haptics { static func tap() {}; static func complete() {} }
         let suite = "tidyup.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
+        let ledgerFile = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".ai/tmp/magic-pour/\(suite).json")
+        defer { try? FileManager.default.removeItem(at: ledgerFile) }
         let progress = ProgressStore(defaults: defaults)
         let fixture = board([[0, 0, 1, 1], [1, 1, 0, 0], []])
         let original = fixture
@@ -48,6 +50,9 @@ enum Haptics { static func tap() {}; static func complete() {} }
                     check(position.y >= 119.9, "Tube clears controls")
                     check(position.y + layout.segmentHeight * 4 + 30 <= size.height - 119.9,
                           "Tube clears HUD")
+                }
+                for pair in zip(layout.positions, layout.positions.dropFirst()) where pair.0.y == pair.1.y {
+                    check(pair.1.x - pair.0.x >= 47.9, "Accessible touch targets do not overlap")
                 }
             }
             guard let solution = magicPourSolution(tubes) else {
@@ -125,14 +130,18 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(progress.loadRun(level: 0) == nil, "Restart clears saved run")
         let corrupt = SavedRun(current: TurnSnapshot(tubes: board([[99]]), moves: 7), history: [])
         progress.saveRun(level: 0, run: corrupt)
+        let badSave = defaults.data(forKey: "tidyup.run.0")
         check(GameEngine(levelIndex: 0, progress: progress).tubes == before, "Invalid save resets safely")
+        let recoveryKeys = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("tidyup.run.recovery.0.") }
+        check(recoveryKeys.contains { defaults.data(forKey: $0) == badSave }, "Invalid save bytes are preserved")
+        check(progress.recoveryNotice != nil, "Recovery is explained to the player")
 
-        let store = StoreManager(defaults: defaults, listenForTransactions: false)
+        let store = StoreManager(defaults: defaults, listenForTransactions: false, inventoryFile: ledgerFile)
         try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
         try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
         check(store.magicPourCount == 5, "Duplicate verified delivery grants only once")
         check(store.consumeBooster(), "Owned booster can be consumed")
-        let restoredStore = StoreManager(defaults: defaults, listenForTransactions: false)
+        let restoredStore = StoreManager(defaults: defaults, listenForTransactions: false, inventoryFile: ledgerFile)
         try restoredStore.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
         check(restoredStore.magicPourCount == 4, "Transaction replay after relaunch cannot refill spent boosts")
         try restoredStore.applyVerifiedTransaction(id: 2, productID: StoreManager.magicPourPackID, revoked: true)
@@ -142,16 +151,25 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(restoredStore.removeAds, "Verified remove-ads grants entitlement")
         try restoredStore.applyVerifiedTransaction(id: 3, productID: StoreManager.removeAdsID, revoked: true)
         check(!restoredStore.removeAds, "Refund clears entitlement immediately")
+        try restoredStore.applyVerifiedTransaction(id: 3, productID: StoreManager.removeAdsID, revoked: false)
+        check(!restoredStore.removeAds, "Stale replay cannot re-grant a refunded entitlement")
         restoredStore.grantRewardedBooster()
-        let rewardStore = StoreManager(defaults: defaults, listenForTransactions: false)
+        let rewardStore = StoreManager(defaults: defaults, listenForTransactions: false, inventoryFile: ledgerFile)
         check(rewardStore.magicPourCount == 5, "Earned reward persists independently of board")
         engine.setBusy(true)
         check(!engine.magicPour(authorize: { rewardStore.consumeBooster() }), "Busy board retains earned reward")
         check(rewardStore.magicPourCount == 5, "Unavailable application does not spend reward")
         while rewardStore.consumeBooster() {}
         check(rewardStore.magicPourCount == 0 && !rewardStore.consumeBooster(), "Inventory never negative")
-        defaults.set(Data("invalid".utf8), forKey: "tidyup.store.inventory.v1")
-        let corruptStore = StoreManager(defaults: defaults, listenForTransactions: false)
+        let unwritableStore = StoreManager(defaults: defaults, listenForTransactions: false,
+                                            inventoryFile: ledgerFile.appendingPathComponent("not-a-directory.json"))
+        do {
+            try unwritableStore.applyVerifiedTransaction(id: 99, productID: StoreManager.magicPourPackID, revoked: false)
+            preconditionFailure("Failed persistence must not acknowledge a paid delivery")
+        } catch {}
+        check(unwritableStore.magicPourCount == 0, "Failed file replacement does not publish a grant")
+        try Data("invalid".utf8).write(to: ledgerFile, options: .atomic)
+        let corruptStore = StoreManager(defaults: defaults, listenForTransactions: false, inventoryFile: ledgerFile)
         do {
             try corruptStore.applyVerifiedTransaction(id: 4, productID: StoreManager.magicPourPackID, revoked: false)
             preconditionFailure("Corrupt ledger must fail closed without finishing delivery")
