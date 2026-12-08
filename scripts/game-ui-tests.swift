@@ -87,4 +87,28 @@ final class GameFlowUITests: XCTestCase {
         icon.lifetime = .keepAlways
         add(icon)
     }
+
+    func testFinalLevelLayoutAndTouchTargets() throws {
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "50"]
+        app.launch()
+        ready(app.buttons["Play"])
+        app.buttons["Play"].tap()
+        if !app.buttons["level-50"].isHittable { app.swipeUp() }
+        ready(app.buttons["level-50"])
+        app.buttons["level-50"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["Level 50"].exists)
+        let count = LevelGenerator.generate(index: 49).tubes.count
+        var frames: [CGRect] = []
+        for index in 0..<count {
+            let button = app.buttons["tube-\(index)"]
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertTrue(app.frame.contains(button.frame))
+            for other in frames { XCTAssertFalse(other.intersects(button.frame)) }
+            frames.append(button.frame)
+        }
+        capture("level-50-layout")
+    }
 }
