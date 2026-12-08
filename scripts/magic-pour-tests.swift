@@ -177,7 +177,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
         do {
             try unwritableStore.applyVerifiedTransaction(id: 99, productID: StoreManager.magicPourPackID, revoked: false)
             preconditionFailure("Failed persistence must not acknowledge a paid delivery")
-        } catch {}
+        } catch StoreError.persistenceUnavailable {}
         check(unwritableStore.magicPourCount == 0, "Failed file replacement does not publish a grant")
         try Data("invalid".utf8).write(to: ledgerFile, options: .atomic)
         let corruptStore = StoreManager(defaults: defaults, listenForTransactions: false, inventoryFile: ledgerFile)

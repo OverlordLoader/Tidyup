@@ -47,6 +47,7 @@ final class StoreManager: ObservableObject {
     private var inventory: Inventory
     private var inventoryReadable = true
     private var entitlementRevision = 0
+    private let pendingDeliveryMessage = "Your verified purchase could not be saved. It has not been marked delivered. Check device storage and reopen the app; you do not need to buy it again."
 
     private enum Keys {
         static let removeAds = "tidyup.store.removeAds"
@@ -132,6 +133,8 @@ final class StoreManager: ObservableObject {
             @unknown default:
                 break
             }
+        } catch StoreError.persistenceUnavailable {
+            lastError = pendingDeliveryMessage
         } catch {
             lastError = "Purchase failed. Please try again."
         }
@@ -179,10 +182,14 @@ final class StoreManager: ObservableObject {
         // the credited transaction from its balance, including after relaunch.
         guard inventoryReadable else { throw StoreError.persistenceUnavailable }
         let data = try JSONEncoder().encode(next)
-        try FileManager.default.createDirectory(at: inventoryFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // Atomic file replacement completes before StoreKit.finish. UserDefaults
-        // alone can defer its disk flush until after a transaction is finished.
-        try data.write(to: inventoryFile, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: inventoryFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // Atomic replacement completes before StoreKit.finish; UserDefaults
+            // can defer its disk flush until after the transaction is finished.
+            try data.write(to: inventoryFile, options: .atomic)
+        } catch {
+            throw StoreError.persistenceUnavailable
+        }
         inventory = next
         magicPourCount = inventory.count
     }
@@ -192,6 +199,8 @@ final class StoreManager: ObservableObject {
     private func handleUpdate(_ result: VerificationResult<Transaction>) async {
         do {
             try await handleVerified(result)
+        } catch StoreError.persistenceUnavailable {
+            lastError = pendingDeliveryMessage
         } catch {
             // Unverified transactions are ignored — never grant on them.
         }
