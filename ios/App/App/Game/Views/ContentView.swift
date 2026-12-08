@@ -18,7 +18,9 @@ struct ContentView: View {
                 LinearGradient(colors: [Color(hex: 0x2B1B4D), Color(hex: 0x17102E)],
                                startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
-                VStack(spacing: 24) {
+                GeometryReader { geometry in
+                  ScrollView {
+                   VStack(spacing: 24) {
                     Spacer()
                     TitleTubesView()
                     Text("Tidy Up!")
@@ -52,7 +54,9 @@ struct ContentView: View {
                         } label: {
                             Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
                                 .foregroundColor(.white.opacity(0.85))
+                                .frame(width: 44, height: 44)
                         }
+                        .accessibilityLabel(soundOn ? "Mute sound" : "Enable sound")
                         Button {
                             SoundManager.shared.play(.click)
                             Haptics.tap()
@@ -60,7 +64,9 @@ struct ContentView: View {
                         } label: {
                             Image(systemName: "gearshape.fill")
                                 .foregroundColor(.white.opacity(0.85))
+                                .frame(width: 44, height: 44)
                         }
+                        .accessibilityLabel("Settings")
                     }
                     HStack(spacing: 6) {
                         Image(systemName: "star.fill")
@@ -72,7 +78,10 @@ struct ContentView: View {
                     }
                     Spacer()
                 }
+                .frame(minHeight: max(0, geometry.size.height - 32))
                 .padding()
+                  }
+                }
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
@@ -81,16 +90,24 @@ struct ContentView: View {
                 case .game(let i):
                     GameView(levelIndex: i,
                              onNext: i + 1 < LevelGenerator.totalLevels
-                                ? { path.append(.game(i + 1)) } : nil)
+                                ? { path = [.levels, .game(i + 1)] } : nil,
+                             onLevels: { path = [.levels] })
+                        .id(i)
                 }
             }
             .sheet(isPresented: $showHowTo) { howToSheet }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
         .tint(Color(hex: 0xFFD60A))
+        // The game uses dark backgrounds regardless of the device appearance.
+        .preferredColorScheme(.dark)
         .onAppear {
             soundOn = ProgressStore.shared.soundEnabled
             SoundManager.shared.enabled = soundOn
+        }
+        .onChange(of: progress.soundEnabled) { _, enabled in
+            soundOn = enabled
+            SoundManager.shared.enabled = enabled
         }
     }
 

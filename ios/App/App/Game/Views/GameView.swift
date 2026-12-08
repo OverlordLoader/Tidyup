@@ -4,6 +4,7 @@ import SpriteKit
 struct GameView: View {
     let levelIndex: Int
     let onNext: (() -> Void)?
+    let onLevels: (() -> Void)?
 
     @StateObject private var engine: GameEngine
     @State private var scene: BoardScene?
@@ -11,12 +12,17 @@ struct GameView: View {
     @State private var showSettings = false
     @State private var showMagicAdOffer = false
     @State private var showRewindAdOffer = false
+    @State private var leavingLevel = false
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var progress = ProgressStore.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
-    init(levelIndex: Int, onNext: (() -> Void)? = nil) {
+    init(levelIndex: Int, onNext: (() -> Void)? = nil, onLevels: (() -> Void)? = nil) {
         self.levelIndex = levelIndex
         self.onNext = onNext
+        self.onLevels = onLevels
         _engine = StateObject(wrappedValue: GameEngine(levelIndex: levelIndex))
         _soundOn = State(initialValue: ProgressStore.shared.soundEnabled)
     }
@@ -27,7 +33,8 @@ struct GameView: View {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 if let scene {
                     SpriteView(scene: scene)
-                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
+                    tubeControls(size: geo.size)
                 }
                 VStack(spacing: 0) {
                     hud
@@ -43,6 +50,7 @@ struct GameView: View {
                 if scene == nil {
                     let s = BoardScene(size: geo.size, engine: engine)
                     s.scaleMode = .resizeFill
+                    s.reduceMotion = reduceMotion
                     engine.onEvent = { [weak s] event in s?.handle(event) }
                     scene = s
                 }
@@ -50,13 +58,22 @@ struct GameView: View {
             .onChange(of: engine.won) { _, won in
                 if won { AdsManager.shared.recordLevelCompleted() }
             }
+            .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
+            .onChange(of: scenePhase) { _, phase in scene?.isPaused = phase != .active }
+            .onChange(of: progress.soundEnabled) { _, enabled in
+                soundOn = enabled
+                SoundManager.shared.enabled = enabled
+            }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .alert("Out of Magic Pours", isPresented: $showMagicAdOffer) {
                 Button("Watch Ad for Free") {
                     AdsManager.shared.showRewarded { earned in
                         if earned {
-                            store.grantRewardedBooster()
-                            engine.magicPour(authorize: { store.consumeBooster() })
+                            if store.grantRewardedBooster() {
+                                engine.magicPour(authorize: { store.consumeBooster() })
+                            }
+                        } else {
+                            store.lastError = "No reward was earned. The ad may be unavailable; you can keep playing and try again later."
                         }
                     }
                 }
@@ -69,12 +86,18 @@ struct GameView: View {
                 Button("Watch Ad") {
                     AdsManager.shared.showRewarded { earned in
                         if earned { engine.undo(count: 3) }
+                        else { store.lastError = "No reward was earned. You can still use free Undo." }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Watch a short ad to undo your last 3 moves at once.")
             }
+            .alert("Tidy Up!", isPresented: Binding(
+                get: { (store.lastError != nil || progress.recoveryNotice != nil) && !showSettings },
+                set: { if !$0 { store.lastError = nil; progress.acknowledgeRecovery() } })) {
+                Button("OK", role: .cancel) { store.lastError = nil; progress.acknowledgeRecovery() }
+            } message: { Text(store.lastError ?? progress.recoveryNotice ?? "") }
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -86,7 +109,7 @@ struct GameView: View {
             Button {
                 SoundManager.shared.play(.click)
                 Haptics.tap()
-                dismiss()
+                returnToLevels()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.title2.bold())
@@ -95,6 +118,7 @@ struct GameView: View {
                     .background(Color.white.opacity(0.15))
                     .clipShape(Circle())
             }
+            .accessibilityLabel("Back to levels")
             Spacer()
             VStack(spacing: 2) {
                 Text("Level \(engine.levelNumber)")
@@ -119,6 +143,7 @@ struct GameView: View {
                     .background(Color.white.opacity(0.15))
                     .clipShape(Circle())
             }
+            .accessibilityLabel(soundOn ? "Mute sound" : "Enable sound")
         }
         .padding(.horizontal)
         .padding(.top, 8)
@@ -127,15 +152,19 @@ struct GameView: View {
     // MARK: - Bottom controls
 
     private var bottomBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             controlButton(icon: "arrow.uturn.backward", label: "Undo",
                           disabled: !engine.canUndo) { engine.undo() }
             magicButton
             controlButton(icon: "arrow.counterclockwise.circle", label: "Rewind",
-                          disabled: engine.busy || engine.won) { showRewindAdOffer = true }
+                          disabled: !engine.canUndo) {
+                if store.removeAds { engine.undo(count: 3) }
+                else { showRewindAdOffer = true }
+            }
             controlButton(icon: "arrow.counterclockwise", label: "Restart",
                           disabled: engine.busy || engine.won) { engine.restart() }
         }
+        .padding(.horizontal, 12)
         .padding(.bottom, 30)
     }
 
@@ -148,7 +177,8 @@ struct GameView: View {
             if store.magicPourCount > 0 {
                 engine.magicPour(authorize: { store.consumeBooster() })
             } else if engine.canMagicPour {
-                showMagicAdOffer = true
+                if store.removeAds { showSettings = true }
+                else { showMagicAdOffer = true }
             }
         } label: {
             ZStack(alignment: .topTrailing) {
@@ -157,7 +187,7 @@ struct GameView: View {
                     Text("Magic").font(.caption.bold())
                 }
                 .foregroundColor(.white)
-                .frame(width: 80, height: 64)
+                .frame(maxWidth: .infinity, minHeight: 64)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .opacity(disabled ? 0.45 : 1)
@@ -173,6 +203,9 @@ struct GameView: View {
             }
         }
         .disabled(disabled)
+        .accessibilityLabel("Magic Pour")
+        .accessibilityValue("\(store.magicPourCount) boosters")
+        .accessibilityHint(disabled ? "No safe completion is available. Try another pour or Undo." : "Completes a tube using legal pours.")
     }
 
     private func controlButton(icon: String, label: String, disabled: Bool,
@@ -183,7 +216,7 @@ struct GameView: View {
                 Text(label).font(.caption.bold())
             }
             .foregroundColor(.white)
-            .frame(width: 80, height: 64)
+            .frame(maxWidth: .infinity, minHeight: 64)
             .background(Color.white.opacity(disabled ? 0.06 : 0.16))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .opacity(disabled ? 0.45 : 1)
@@ -198,7 +231,9 @@ struct GameView: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 16) {
                 Text("Level Complete!")
-                    .font(.largeTitle.bold())
+                    .font(.title.bold())
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
                     .foregroundColor(.white)
                 HStack(spacing: 8) {
                     ForEach(0..<3, id: \.self) { i in
@@ -209,28 +244,66 @@ struct GameView: View {
                 }
                 Text("Moves: \(engine.moves) · Par: \(engine.par)")
                     .foregroundColor(.white.opacity(0.8))
-                HStack(spacing: 12) {
+                VStack(spacing: 12) {
                     Button("Replay") { engine.restart() }
                         .buttonStyle(WinButtonStyle())
                     if onNext != nil {
                         Button("Next") {
+                            guard !leavingLevel else { return }
+                            leavingLevel = true
                             SoundManager.shared.play(.click)
                             AdsManager.shared.showInterstitialIfDue { onNext?() }
                         }
                         .buttonStyle(WinButtonStyle(primary: true))
                     }
                     Button("Levels") {
+                        guard !leavingLevel else { return }
+                        leavingLevel = true
                         SoundManager.shared.play(.click)
-                        AdsManager.shared.showInterstitialIfDue { dismiss() }
+                        AdsManager.shared.showInterstitialIfDue { returnToLevels() }
                     }
                     .buttonStyle(WinButtonStyle())
                 }
+                .disabled(leavingLevel)
             }
             .padding(28)
             .background(RoundedRectangle(cornerRadius: 24).fill(Color(hex: 0x2B1B4D)))
-            .padding(.horizontal, 40)
+            .padding(.horizontal, 20)
         }
         .transition(.scale.combined(with: .opacity))
+    }
+
+    private func returnToLevels() {
+        if let onLevels { onLevels() } else { dismiss() }
+    }
+
+    /// Real touch targets and VoiceOver share the same rule entry point. The
+    /// scene remains visual only, avoiding separate accessible gameplay rules.
+    private func tubeControls(size: CGSize) -> some View {
+        let layout = BoardLayout(size: size, count: engine.tubes.count)
+        let height = layout.segmentHeight * CGFloat(tubeCapacity) + 30
+        return ZStack {
+            ForEach(engine.tubes.indices, id: \.self) { index in
+                Button { engine.tapTube(index) } label: {
+                    Color.clear
+                        .frame(width: max(44, layout.width), height: height)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(x: layout.positions[index].x,
+                          y: size.height - layout.positions[index].y - height / 2)
+                .disabled(engine.busy || engine.won)
+                .accessibilityLabel(tubeDescription(index))
+                .accessibilityIdentifier("tube-\(index)")
+                .accessibilityAddTraits(engine.selected == index ? .isSelected : [])
+            }
+        }
+    }
+
+    private func tubeDescription(_ index: Int) -> String {
+        let tube = engine.tubes[index]
+        let colors = tube.segments.reversed().map { Palette.color(id: $0).name }.joined(separator: ", ")
+        return "Tube \(index + 1), \(tube.isEmpty ? "empty" : "top to bottom: " + colors)\(tube.isComplete ? ", complete" : "")"
     }
 }
 

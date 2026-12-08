@@ -9,6 +9,14 @@ final class BoardScene: SKScene {
     private var visualTubes: [TubeState] = []
     private var eventQueue: [GameEvent] = []
     private var animating = false
+    private var needsLayout = false
+    var reduceMotion = false {
+        didSet {
+            if reduceMotion {
+                children.filter { $0.name == "ambient" }.forEach { $0.removeFromParent() }
+            } else if oldValue && view != nil { startAmbientBubbles() }
+        }
+    }
     private let palette = Palette.all
 
     private var tubeW: CGFloat = 68
@@ -22,13 +30,26 @@ final class BoardScene: SKScene {
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     override func didMove(to view: SKView) {
+        rebuildScene()
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        guard view != nil else { return }
+        if animating { needsLayout = true }
+        else { rebuildScene() }
+    }
+
+    private func rebuildScene() {
+        removeAllActions()
+        removeAllChildren()
+        tubeNodes.removeAll()
         buildBackground()
         buildBoard()
         if let engine {
             visualTubes = engine.tubes
             renderAll()
         }
-        startAmbientBubbles()
+        if !reduceMotion { startAmbientBubbles() }
     }
 
     // MARK: - Background
@@ -62,6 +83,7 @@ final class BoardScene: SKScene {
             let b = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
                                  size: CGSize(width: 26, height: 26))
             b.colorBlendFactor = 1
+            b.name = "ambient"
             b.alpha = 0.10
             b.position = CGPoint(x: CGFloat.random(in: 0...size.width),
                                  y: CGFloat.random(in: 0...size.height))
@@ -86,38 +108,14 @@ final class BoardScene: SKScene {
     private func buildBoard() {
         guard let engine else { return }
         let n = engine.tubes.count
-        let cols = n <= 4 ? n : (n <= 6 ? 3 : (n <= 8 ? 4 : 5))
-        let rows = (n + cols - 1) / cols
-
-        var w: CGFloat = 68
-        var s: CGFloat = 46
-        let sx: CGFloat = 20
-        let sy: CGFloat = 30
-        var gridW = CGFloat(cols) * w + CGFloat(cols - 1) * sx
-        let maxW = size.width - 32
-        if gridW > maxW {
-            let k = maxW / gridW
-            w *= k
-            s *= k
-            gridW = CGFloat(cols) * w + CGFloat(cols - 1) * sx
-        }
+        let layout = BoardLayout(size: size, count: n)
+        let w = layout.width
+        let s = layout.segmentHeight
         tubeW = w
         segH = s
-        let tubeH = s * CGFloat(tubeCapacity) + 30
-        let gridH = CGFloat(rows) * tubeH + CGFloat(rows - 1) * sy
-
-        let cx = size.width / 2
-        let cy = size.height / 2 + 24
-        let topY = cy + gridH / 2
         for i in 0..<n {
-            let r = i / cols
-            let c = i % cols
-            let inRow = min(cols, n - r * cols)
-            let rowW = CGFloat(inRow) * w + CGFloat(inRow - 1) * sx
-            let x = cx - rowW / 2 + CGFloat(c) * (w + sx) + w / 2
-            let y = topY - CGFloat(r) * (tubeH + sy) - tubeH
             let node = TubeNode(index: i, tubeW: w, segH: s)
-            node.homePosition = CGPoint(x: x, y: y)
+            node.homePosition = layout.positions[i]
             node.zPosition = 0
             addChild(node)
             tubeNodes.append(node)
@@ -127,7 +125,7 @@ final class BoardScene: SKScene {
     private func renderAll() {
         for (i, node) in tubeNodes.enumerated() where i < visualTubes.count {
             node.render(visualTubes[i], palette: palette)
-            node.setSelected(false)
+            node.setSelected(engine?.selected == i)
             node.setScale(1.0)
             node.zRotation = 0
         }
@@ -157,6 +155,28 @@ final class BoardScene: SKScene {
         guard !animating, let event = eventQueue.first else { return }
         eventQueue.removeFirst()
         animating = true
+        if reduceMotion {
+            if let engine { visualTubes = engine.tubes }
+            renderAll()
+            switch event {
+            case .selected(let index):
+                tubeNodes[index].setSelected(true)
+                SoundManager.shared.play(.click)
+            case .levelWon:
+                SoundManager.shared.play(.win)
+                engine?.celebrationFinished()
+            case .tubeCompleted:
+                SoundManager.shared.play(.complete)
+            case .illegal:
+                SoundManager.shared.play(.error)
+                Haptics.error()
+                announceIllegalPour()
+            default: break
+            }
+            // Do not synchronously unlock during the engine's event sequence.
+            run(.wait(forDuration: 0.01)) { self.done() }
+            return
+        }
         switch event {
         case .selected(let i):
             animateSelect(i, selected: true) { self.done() }
@@ -181,6 +201,10 @@ final class BoardScene: SKScene {
         animating = false
         if eventQueue.isEmpty {
             engine?.setBusy(false)
+            if needsLayout {
+                needsLayout = false
+                rebuildScene()
+            }
         } else {
             pump()
         }
@@ -202,8 +226,7 @@ final class BoardScene: SKScene {
     }
 
     private func animatePour(_ move: PourMove, completion: @escaping () -> Void) {
-        guard move.from < tubeNodes.count, move.to < tubeNodes.count,
-              let engine else { completion(); return }
+        guard move.from < tubeNodes.count, move.to < tubeNodes.count else { completion(); return }
         let fromNode = tubeNodes[move.from]
         let toNode = tubeNodes[move.to]
         let color = palette[move.color % palette.count].skColor
@@ -245,7 +268,9 @@ final class BoardScene: SKScene {
             .wait(forDuration: 0.16 + 0.36 + 0.14),
             .run { [weak self] in
                 guard let self else { return }
-                self.visualTubes = engine.tubes
+                // Replay this event's move, not the engine's final board. Magic
+                // Pour can queue several legal moves before animation starts.
+                self.visualTubes[move.to].segments.append(contentsOf: repeatElement(move.color, count: move.count))
                 toNode.render(self.visualTubes[move.to], palette: self.palette)
                 toNode.popTop()
                 self.burst(at: end, colors: [color, .white], count: 14,
@@ -281,8 +306,16 @@ final class BoardScene: SKScene {
         guard index < tubeNodes.count else { completion(); return }
         SoundManager.shared.play(.error)
         Haptics.error()
+        announceIllegalPour()
         tubeNodes[index].shake()
         run(.wait(forDuration: 0.32), completion: completion)
+    }
+
+    private func announceIllegalPour() {
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement,
+                                 argument: "That pour isn't possible. Choose a matching color or an empty tube.")
+        }
     }
 
     private func animateWin(stars: Int, completion: @escaping () -> Void) {

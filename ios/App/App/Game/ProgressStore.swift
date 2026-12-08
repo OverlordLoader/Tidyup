@@ -8,8 +8,10 @@ final class ProgressStore: ObservableObject {
     /// How many levels are unlocked (1-based count; level indexes are 0-based).
     @Published private(set) var unlocked: Int
     @Published private(set) var stars: [Int: Int]
+    @Published private(set) var recoveryNotice: String?
+    private let defaults: UserDefaults
     @Published var soundEnabled: Bool {
-        didSet { UserDefaults.standard.set(soundEnabled, forKey: Keys.sound) }
+        didSet { defaults.set(soundEnabled, forKey: Keys.sound) }
     }
 
     private enum Keys {
@@ -18,8 +20,8 @@ final class ProgressStore: ObservableObject {
         static let sound = "tidyup.sound"
     }
 
-    private init() {
-        let defaults = UserDefaults.standard
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let saved = defaults.integer(forKey: Keys.unlocked)
         self.unlocked = saved <= 0 ? 1 : min(saved, LevelGenerator.totalLevels)
         if let data = defaults.data(forKey: Keys.stars),
@@ -49,15 +51,42 @@ final class ProgressStore: ObservableObject {
     func resetAll() {
         unlocked = 1
         stars = [:]
+        for level in 0..<LevelGenerator.totalLevels { clearRun(level: level) }
         save()
         objectWillChange.send()
     }
 
     private func save() {
-        let defaults = UserDefaults.standard
         defaults.set(unlocked, forKey: Keys.unlocked)
         if let data = try? JSONEncoder().encode(stars) {
             defaults.set(data, forKey: Keys.stars)
         }
     }
+
+    func loadRun(level: Int) -> SavedRun? {
+        guard let data = defaults.data(forKey: "tidyup.run.\(level)") else { return nil }
+        guard let run = try? JSONDecoder().decode(SavedRun.self, from: data) else {
+            preserveInvalidRun(level: level)
+            return nil
+        }
+        return run
+    }
+
+    func saveRun(level: Int, run: SavedRun) {
+        if let data = try? JSONEncoder().encode(run) {
+            defaults.set(data, forKey: "tidyup.run.\(level)")
+        }
+    }
+
+    func clearRun(level: Int) { defaults.removeObject(forKey: "tidyup.run.\(level)") }
+
+    func preserveInvalidRun(level: Int) {
+        if let data = defaults.data(forKey: "tidyup.run.\(level)") {
+            defaults.set(data, forKey: "tidyup.run.recovery.\(level).\(UUID().uuidString)")
+        }
+        clearRun(level: level)
+        recoveryNotice = "This unfinished level could not be restored, so it has restarted. Your stars and boosters are unchanged, and the old save has been kept for recovery."
+    }
+
+    func acknowledgeRecovery() { recoveryNotice = nil }
 }

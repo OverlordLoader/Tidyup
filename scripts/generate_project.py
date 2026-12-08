@@ -52,7 +52,7 @@ _counter = [0]
 def nid(name):
     if name not in _ids:
         _counter[0] += 1
-        _ids[name] = "%024X" % _counter[0]
+        _ids[name] = f"{_counter[0]:024X}"
     return _ids[name]
 
 def main():
@@ -238,6 +238,7 @@ def main():
         "TARGETED_DEVICE_FAMILY": "1",
     }
     tgt_debug = dict(tgt_common)
+    tgt_debug["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = "DEBUG"
     tgt_release = dict(tgt_common); tgt_release["SWIFT_OPTIMIZATION_LEVEL"] = '"-O"'
     d2 = xcconfig("target:Debug", tgt_debug)
     r2 = xcconfig("target:Release", tgt_release)

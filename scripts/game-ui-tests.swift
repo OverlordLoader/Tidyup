@@ -1,0 +1,131 @@
+import XCTest
+
+final class GameFlowUITests: XCTestCase {
+    private let app = XCUIApplication(bundleIdentifier: "app.tidyup.game")
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "-tidyup.store.magicPour", "2"]
+        app.launch()
+    }
+
+    private func ready(_ element: XCUIElement, seconds: Double = 15) {
+        let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: seconds), .completed)
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testPlayMagicUndoRelaunchWinNextAndLevels() throws {
+        ready(app.buttons["Play"])
+        app.buttons["Play"].tap()
+        ready(app.buttons["level-1"])
+        app.buttons["level-1"].tap()
+        let tube = app.buttons["tube-0"]
+        ready(tube)
+        capture("level-1-before")
+
+        let originalDescription = tube.label
+        let magic = app.buttons["Magic Pour"]
+        ready(magic)
+        XCTAssertEqual(magic.value as? String, "2 boosters")
+        magic.tap()
+        ready(app.buttons["Undo"])
+        capture("magic-pour-completed")
+        app.buttons["Undo"].tap()
+        ready(tube)
+        XCTAssertEqual(tube.label, originalDescription)
+        XCTAssertEqual(magic.value as? String, "1 boosters")
+
+        let board = LevelGenerator.generate(index: 0).tubes
+        let solution = try XCTUnwrap(magicPourSolution(board))
+        let first = try XCTUnwrap(solution.first)
+        app.buttons["tube-\(first.from)"].tap()
+        app.buttons["tube-\(first.to)"].tap()
+        ready(app.buttons["Undo"])
+        let savedSource = app.buttons["tube-\(first.from)"].label
+        let savedDestination = app.buttons["tube-\(first.to)"].label
+        app.terminate()
+        app.launch()
+        ready(app.buttons["Play"])
+        app.buttons["Play"].tap()
+        ready(app.buttons["level-1"])
+        app.buttons["level-1"].tap()
+        ready(tube)
+        XCTAssertEqual(app.buttons["tube-\(first.from)"].label, savedSource)
+        XCTAssertEqual(app.buttons["tube-\(first.to)"].label, savedDestination)
+        XCTAssertTrue(app.buttons["Undo"].isEnabled)
+        XCTAssertEqual(app.buttons["Magic Pour"].value as? String, "1 boosters")
+        app.buttons["Undo"].tap()
+        ready(tube)
+
+        for move in solution {
+            ready(app.buttons["tube-\(move.from)"])
+            app.buttons["tube-\(move.from)"].tap()
+            app.buttons["tube-\(move.to)"].tap()
+        }
+        ready(app.buttons["Next"])
+        capture("level-1-win")
+        app.buttons["Next"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["Level 2"].exists)
+        app.buttons["Back to levels"].tap()
+        ready(app.buttons["level-2"])
+        XCTAssertFalse(app.staticTexts["Level Complete!"].exists)
+        capture("levels-after-next")
+        app.buttons["Settings"].tap()
+        // Product lookup may report the real simulator's unavailable store.
+        // Wait for that lookup to settle, then dismiss only its informational alert.
+        let storeAlert = app.alerts["Store"]
+        let lookupSettled = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in
+            app.buttons["Retry loading store"].exists || storeAlert.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [lookupSettled], timeout: 30), .completed)
+        if storeAlert.waitForExistence(timeout: 2) {
+            capture("settings-store-feedback")
+            storeAlert.buttons["OK"].tap()
+        }
+        ready(app.buttons["Retry loading store"])
+        ready(app.buttons["Done"])
+        capture("settings-appearance")
+        app.buttons["Done"].tap()
+        ready(app.buttons["level-2"])
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if !springboard.icons["Tidy Up!"].waitForExistence(timeout: 5) { springboard.swipeLeft() }
+        XCTAssertTrue(springboard.icons["Tidy Up!"].waitForExistence(timeout: 5))
+        let icon = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        icon.name = "installed-icon-home-screen"
+        icon.lifetime = .keepAlways
+        add(icon)
+    }
+
+    func testFinalLevelLayoutAndTouchTargets() throws {
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "50"]
+        app.launch()
+        ready(app.buttons["Play"])
+        app.buttons["Play"].tap()
+        if !app.buttons["level-50"].isHittable { app.swipeUp() }
+        ready(app.buttons["level-50"])
+        app.buttons["level-50"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["Level 50"].exists)
+        let count = LevelGenerator.generate(index: 49).tubes.count
+        var frames: [CGRect] = []
+        for index in 0..<count {
+            let button = app.buttons["tube-\(index)"]
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertTrue(app.frame.contains(button.frame))
+            for other in frames { XCTAssertFalse(other.intersects(button.frame)) }
+            frames.append(button.frame)
+        }
+        capture("level-50-layout")
+    }
+}
