@@ -20,7 +20,7 @@ def run(*args):
 
 def main():
     OUTPUT.mkdir(exist_ok=True)
-    proof = {"status": "started", "scope": "native compile and simulator startup only",
+    proof = {"status": "started", "scope": "native compile, simulator startup and bounded XCTest journeys",
              "signing": False, "purchases_tested": False, "full_playtest": False,
              "revision": os.environ.get("GITHUB_SHA", "local")}
     device_id = None
@@ -56,7 +56,7 @@ def main():
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
                        check=True, timeout=720)
-        proof["ui_flow"] = "passed: magic/undo/relaunch/win/next/levels"
+        proof["ui_flow"] = "passed: magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/App.app\n"

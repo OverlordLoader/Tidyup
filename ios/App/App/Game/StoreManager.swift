@@ -30,20 +30,23 @@ final class StoreManager: ObservableObject {
         var count: Int
         var credited: Set<UInt64> = []
         var revokedEntitlements: Set<UInt64> = []
+        var activeEntitlements: Set<UInt64> = []
 
         init(count: Int) { self.count = count }
 
-        private enum CodingKeys: String, CodingKey { case count, credited, revokedEntitlements }
+        private enum CodingKeys: String, CodingKey { case count, credited, revokedEntitlements, activeEntitlements }
 
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             count = try values.decode(Int.self, forKey: .count)
             credited = try values.decode(Set<UInt64>.self, forKey: .credited)
             revokedEntitlements = try values.decodeIfPresent(Set<UInt64>.self, forKey: .revokedEntitlements) ?? []
+            activeEntitlements = try values.decodeIfPresent(Set<UInt64>.self, forKey: .activeEntitlements) ?? []
         }
     }
     private var inventory: Inventory
     private var inventoryReadable = true
+    private var entitlementRevision = 0
 
     private enum Keys {
         static let removeAds = "tidyup.store.removeAds"
@@ -84,8 +87,9 @@ final class StoreManager: ObservableObject {
             for await result in Transaction.unfinished {
                 await self?.handleUpdate(result)
             }
-            await self?.refreshEntitlements()
         }
+        // Entitlement reconciliation must not wait for unfinished delivery.
+        Task { [weak self] in await self?.refreshEntitlements() }
     }
 
     // MARK: - Products
@@ -140,7 +144,7 @@ final class StoreManager: ObservableObject {
         defer { purchaseInProgress = false }
         do {
             try await AppStore.sync()
-            await refreshEntitlements()
+            guard await refreshEntitlements() else { return }
             lastError = removeAds ? "Remove Ads restored." : "No Remove Ads purchase was found for this Apple account. Consumable boosters cannot be restored."
         } catch {
             lastError = "Couldn't reach the App Store. Check your connection and try again."
@@ -210,8 +214,11 @@ final class StoreManager: ObservableObject {
         case Self.removeAdsID:
             var next = inventory
             if revoked { next.revokedEntitlements.insert(id) }
+            if next.revokedEntitlements.contains(id) { next.activeEntitlements.remove(id) }
+            else { next.activeEntitlements.insert(id) }
             try persistInventory(next)
-            removeAds = !revoked && !inventory.revokedEntitlements.contains(id)
+            entitlementRevision += 1
+            removeAds = !inventory.activeEntitlements.isEmpty
             defaults.set(removeAds, forKey: Keys.removeAds)
         case Self.magicPourPackID:
             guard inventoryReadable else { throw StoreError.persistenceUnavailable }
@@ -228,23 +235,37 @@ final class StoreManager: ObservableObject {
 
     /// Re-reads current entitlements (covers restores and refunds).
     /// Revoked remove-ads (refund) clears the flag so ads return.
-    func refreshEntitlements() async {
-        var entitled = false
+    @discardableResult
+    func refreshEntitlements() async -> Bool {
+        let revision = entitlementRevision
+        var active: Set<UInt64> = []
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
                transaction.productID == Self.removeAdsID,
                transaction.revocationDate == nil,
                !inventory.revokedEntitlements.contains(transaction.id) {
-                entitled = true
+                active.insert(transaction.id)
             }
         }
-        let changed = await MainActor.run { () -> Bool in
-            let changed = (self.removeAds != entitled)
-            self.removeAds = entitled
-            self.defaults.set(entitled, forKey: Keys.removeAds)
-            return changed
+        // A transaction delivered while Apple was enumerating is fresher than
+        // this snapshot. Never replace it with a pre-delivery snapshot.
+        guard entitlementRevision == revision else { return true }
+        do {
+            try reconcileEntitlements(active)
+            return true
+        } catch {
+            lastError = "Your purchases could not be saved. Please free some storage and restore purchases again."
+            return false
         }
-        _ = changed
+    }
+
+    func reconcileEntitlements(_ active: Set<UInt64>) throws {
+        var next = inventory
+        next.activeEntitlements = active.subtracting(next.revokedEntitlements)
+        try persistInventory(next)
+        entitlementRevision += 1
+        removeAds = !next.activeEntitlements.isEmpty
+        defaults.set(removeAds, forKey: Keys.removeAds)
     }
 }
 
