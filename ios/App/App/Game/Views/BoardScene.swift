@@ -167,6 +167,10 @@ final class BoardScene: SKScene {
                 engine?.celebrationFinished()
             case .tubeCompleted:
                 SoundManager.shared.play(.complete)
+            case .illegal:
+                SoundManager.shared.play(.error)
+                Haptics.error()
+                announceIllegalPour()
             default: break
             }
             // Do not synchronously unlock during the engine's event sequence.
@@ -302,8 +306,16 @@ final class BoardScene: SKScene {
         guard index < tubeNodes.count else { completion(); return }
         SoundManager.shared.play(.error)
         Haptics.error()
+        announceIllegalPour()
         tubeNodes[index].shake()
         run(.wait(forDuration: 0.32), completion: completion)
+    }
+
+    private func announceIllegalPour() {
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement,
+                                 argument: "That pour isn't possible. Choose a matching color or an empty tube.")
+        }
     }
 
     private func animateWin(stars: Int, completion: @escaping () -> Void) {

@@ -33,12 +33,14 @@ final class GameFlowUITests: XCTestCase {
         let originalDescription = tube.label
         let magic = app.buttons["Magic Pour"]
         ready(magic)
+        XCTAssertEqual(magic.value as? String, "2 boosters")
         magic.tap()
         ready(app.buttons["Undo"])
         capture("magic-pour-completed")
         app.buttons["Undo"].tap()
         ready(tube)
         XCTAssertEqual(tube.label, originalDescription)
+        XCTAssertEqual(magic.value as? String, "1 boosters")
 
         let board = LevelGenerator.generate(index: 0).tubes
         let solution = try XCTUnwrap(magicPourSolution(board))
@@ -58,6 +60,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tube-\(first.from)"].label, savedSource)
         XCTAssertEqual(app.buttons["tube-\(first.to)"].label, savedDestination)
         XCTAssertTrue(app.buttons["Undo"].isEnabled)
+        XCTAssertEqual(app.buttons["Magic Pour"].value as? String, "1 boosters")
         app.buttons["Undo"].tap()
         ready(tube)
 
@@ -75,5 +78,13 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["level-2"])
         XCTAssertFalse(app.staticTexts["Level Complete!"].exists)
         capture("levels-after-next")
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if !springboard.icons["Tidy Up!"].waitForExistence(timeout: 5) { springboard.swipeLeft() }
+        XCTAssertTrue(springboard.icons["Tidy Up!"].waitForExistence(timeout: 5))
+        let icon = XCTAttachment(screenshot: XCUIDevice.shared.screenshot())
+        icon.name = "installed-icon-home-screen"
+        icon.lifetime = .keepAlways
+        add(icon)
     }
 }

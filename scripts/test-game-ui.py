@@ -108,6 +108,11 @@ def main():
             "-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=NO",
             "-resultBundlePath", str(evidence / "GameFlow.xcresult"),
         ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=700)
+        subprocess.run([
+            "xcrun", "xcresulttool", "export", "attachments",
+            "--path", str(evidence / "GameFlow.xcresult"),
+            "--output-path", str(evidence / "ui-screenshots"),
+        ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
 
 
 if __name__ == "__main__":
