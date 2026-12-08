@@ -50,7 +50,12 @@ def main():
             run("xcrun", "simctl", "boot", device_id)
         run("xcrun", "simctl", "bootstatus", device_id, "-b")
         run("xcrun", "simctl", "install", device_id, str(app))
-        proof["launch"] = run("xcrun", "simctl", "launch", device_id, bundle).strip()
+        # Seed the disposable simulator on its FIRST launch: startup entitlement
+        # reconciliation now persists the inventory before XCTest launches again.
+        # The UI journey must begin with its documented two-booster fixture.
+        proof["launch"] = run("xcrun", "simctl", "launch", device_id, bundle,
+                              "--ui-testing", "-tidyup.store.magicPour", "2").strip()
+        proof["fixture"] = "fresh simulator, ads disabled, two initial boosters"
         time.sleep(8)
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "startup.png"))
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
