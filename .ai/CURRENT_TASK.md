@@ -1,4 +1,4 @@
-# TIDYUP-COMPLETION-20261207 — active
+# TIDYUP-COMPLETION-20261207 — verified repairs; product and release gates open
 
 December 8 verification: native run 48038585361 at `939beb1` passed the production
 Swift suite for all 50 boards and both actual XCTest journeys (0 failures,
@@ -7,10 +7,21 @@ safety 48038585439 also passed; signing was skipped. Earlier run 48031176761
 failed to compile a test-only screenshot API, corrected at `70d30b4`.
 
 Opening every exported screenshot then found a black Levels navigation title
-on the dark background. `84720f5` sets the existing dark game's appearance,
-labels Settings and captures its sheet in the UI journey. Source review and
-a final native visual recheck are pending behind the shared build reservations.
-Do not describe `939beb1` as verification of this later appearance change.
+on the dark background. `84720f5` sets the existing dark game's appearance and
+labels Settings. Test refinements through `c1f83d5` capture its sheet and handle
+informational Store alerts before checking underlying controls. Muse reviewed
+each delta with no remaining blockers.
+
+FINAL native run 48046442429 at `f5eacbc` (empty trigger over `c1f83d5`) PASSED:
+all 50 rules/engine/inventory checks; 2 actual XCTest journeys, 0 failures,
+113.020 seconds. Actual Xcode 16.4, iPhone 16 Pro. Codex opened all 9 final PNGs:
+white Levels and Settings titles, real Store-unavailable feedback and dismissal,
+correct board/win/navigation and final-level fit, approved installed icon.
+Release-safety 48046442494 passed 7+4 checks; signed-release skipped. No source
+changes followed this run; subsequent documentation does not supersede it.
+Muse independently downloaded the final artifact, opened every screenshot,
+confirmed both XCTest results and closed the bounded appearance repair.
+PR3 remains draft for the unresolved broader product/release scope.
 
 Full product completion remains open. Muse corrected its original claim that
 the October 1 potion-cabinet mockup was approved: no explicit Henry approval

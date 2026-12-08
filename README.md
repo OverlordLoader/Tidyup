@@ -8,7 +8,7 @@ A colorful hybrid-casual **color-sort puzzle** game for iOS. Sort mixed liquids 
 
 ## Monetization setup (for Henry)
 
-The product flow is implemented and under native verification. Live dashboard
+The existing purchase flow has bounded native verification. Live dashboard
 configuration, sandbox purchases, consent and signing remain release gates.
 Inspect existing dashboard records before creating anything; their current
 state has not been verified by this source review.
@@ -136,13 +136,14 @@ StoreKit transport, live ads, or App Store readiness.
 
 The source and manual release workflow are now versioned in this repository. Earlier instructions to create the repository or manually upload a workflow from Muse's separate workspace are superseded. Signing stays manual, upload defaults to off, and no App Store submission has occurred.
 
-Native run [48038585361](https://github.com/OverlordLoader/Tidyup/actions/runs/48038585361)
-at `939beb1` passed all 50 generated boards and both actual XCTest journeys:
+Final native run [48046442429](https://github.com/OverlordLoader/Tidyup/actions/runs/48046442429)
+at `f5eacbc` passed all 50 generated boards and both actual XCTest journeys:
 Magic Pour, Undo, relaunch recovery, win, Next, Levels, final-level touch targets
-and the installed icon. This is an unsigned iPhone 16 Pro simulator build.
-Subsequent screenshot inspection found a low-contrast Levels title; `84720f5`
-repairs appearance and is awaiting its own native visual recheck. Current
-progress and scope are recorded in `.ai/CURRENT_TASK.md`.
+and the installed icon, plus Settings lookup feedback, alert dismissal and
+return. The 2 UI tests passed with 0 failures in 113.020 seconds. This is an
+unsigned iPhone 16 Pro simulator build on Xcode 16.4. All nine final PNGs were
+opened: the previously low-contrast Levels title and Settings title are now
+white and readable. Current scope is recorded in `.ai/CURRENT_TASK.md`.
 
 The broader product direction is unresolved. Muse's October 1 potion-cabinet
 mockup was a proposal, not a documented Henry approval. Its richer characters,

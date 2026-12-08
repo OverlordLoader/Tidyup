@@ -5,7 +5,11 @@
 - Actual native run 48038585361 passed all 50 board/rules checks and both UI
   journeys. Codex inspected every exported screen; Muse independently inspected
   the artifact and later confirmed the Levels title contrast defect Codex found.
-  `84720f5` repairs the appearance; its native visual recheck is pending.
+  `84720f5` repairs the appearance. Final run 48046442429 at `f5eacbc` passed
+  all 50 rules/engine/inventory checks and 2 XCTest journeys (0 failures,
+  113.020 seconds). All nine final PNGs opened: white Levels/Settings titles,
+  actual store-unavailable alert, normal dismissal, board/win/layout and icon.
+  The bounded contrast defect is closed; broader art acceptance remains open.
 - The current procedural tube art is visibly simpler than the polished icon
   and Muse's potion-cabinet proposal. The proposal was NOT explicitly approved
   by Henry; Muse corrected its initial approval claim. Richer art, expressive
