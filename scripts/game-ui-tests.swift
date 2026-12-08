@@ -82,7 +82,7 @@ final class GameFlowUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if !springboard.icons["Tidy Up!"].waitForExistence(timeout: 5) { springboard.swipeLeft() }
         XCTAssertTrue(springboard.icons["Tidy Up!"].waitForExistence(timeout: 5))
-        let icon = XCTAttachment(screenshot: XCUIDevice.shared.screenshot())
+        let icon = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         icon.name = "installed-icon-home-screen"
         icon.lifetime = .keepAlways
         add(icon)
