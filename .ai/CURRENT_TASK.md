@@ -1,5 +1,25 @@
 # TIDYUP-COMPLETION-20261207 — active
 
+December 8 verification: native run 48038585361 at `939beb1` passed the production
+Swift suite for all 50 boards and both actual XCTest journeys (0 failures,
+98.011 seconds). The approved installed icon was visually confirmed. Release
+safety 48038585439 also passed; signing was skipped. Earlier run 48031176761
+failed to compile a test-only screenshot API, corrected at `70d30b4`.
+
+Opening every exported screenshot then found a black Levels navigation title
+on the dark background. `84720f5` sets the existing dark game's appearance,
+labels Settings and captures its sheet in the UI journey. Source review and
+a final native visual recheck are pending behind the shared build reservations.
+Do not describe `939beb1` as verification of this later appearance change.
+
+Full product completion remains open. Muse corrected its original claim that
+the October 1 potion-cabinet mockup was approved: no explicit Henry approval
+exists in its record. Henry has been asked to choose the richer cabinet/recipe
+direction or the existing tube-puzzle direction. No unanswered choice is
+approval. Approved icon and 50 seeded boards are preserved; proposed art and
+new economy/collection screens have not been wired. Production AdMob identifiers,
+provider acceptance and physical-device acceptance remain external gates.
+
 Henry requested thorough completion with Muse. Current contract:
 `.ai/contracts/TIDYUP-completion-20261207-intent.md`. Codex owns edits on
 `codex/tidyup-completion-20261207`; Muse owns independent read-only review and

@@ -132,8 +132,26 @@ Portrait iPhone only. Bounded simulator tests do not certify every device,
 StoreKit transport, live ads, or App Store readiness.
 
 
-## Current launch-review status (September 30, 2026)
+## Current launch-review status (December 8, 2026)
 
 The source and manual release workflow are now versioned in this repository. Earlier instructions to create the repository or manually upload a workflow from Muse's separate workspace are superseded. Signing stays manual, upload defaults to off, and no App Store submission has occurred.
 
-Privacy declarations must be reconciled with the signed archive and actual SDK/server behavior. The absence of an ATT prompt does not prove the absence of tracking or collection. Do not copy a Device-ID-only declaration into App Store Connect as a complete audit. App-scoped UserDefaults access is declared using CA92.1. Native build, device, purchase and legal acceptance remain open.
+Native run [48038585361](https://github.com/OverlordLoader/Tidyup/actions/runs/48038585361)
+at `939beb1` passed all 50 generated boards and both actual XCTest journeys:
+Magic Pour, Undo, relaunch recovery, win, Next, Levels, final-level touch targets
+and the installed icon. This is an unsigned iPhone 16 Pro simulator build.
+Subsequent screenshot inspection found a low-contrast Levels title; `84720f5`
+repairs appearance and is awaiting its own native visual recheck. Current
+progress and scope are recorded in `.ai/CURRENT_TASK.md`.
+
+The broader product direction is unresolved. Muse's October 1 potion-cabinet
+mockup was a proposal, not a documented Henry approval. Its richer characters,
+recipes and collection/economy screens are not implemented or claimed complete.
+The approved app icon and existing 50-level puzzle are preserved.
+
+Privacy declarations must be reconciled with the signed archive and actual
+SDK/server behavior. The absence of an ATT prompt does not prove the absence of
+tracking or collection. Do not copy a Device-ID-only declaration into App Store
+Connect as a complete audit. App-scoped UserDefaults access is declared using
+CA92.1. Physical-device, provider purchase/ads, signing and legal acceptance
+remain open. Production AdMob placeholders deliberately fail the release gate.

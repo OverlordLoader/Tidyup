@@ -1,5 +1,22 @@
 # Tidy Up remaining acceptance — December 7, 2026
 
+## December 8 visual and product reconciliation
+
+- Actual native run 48038585361 passed all 50 board/rules checks and both UI
+  journeys. Codex inspected every exported screen; Muse independently inspected
+  the artifact and later confirmed the Levels title contrast defect Codex found.
+  `84720f5` repairs the appearance; its native visual recheck is pending.
+- The current procedural tube art is visibly simpler than the polished icon
+  and Muse's potion-cabinet proposal. The proposal was NOT explicitly approved
+  by Henry; Muse corrected its initial approval claim. Richer art, expressive
+  bottles, recipes, currency and collection screens require the pending product
+  direction decision. Do not invent requirements from a generated picture.
+- Still screenshots prove neither the absence nor successful timing of pour
+  streams, splash, wobble or confetti. Animated acceptance remains separate.
+- All current UI evidence is iPhone 16 Pro simulator evidence. Arithmetic layout
+  checks cover narrower sizes; actual SE, Dynamic Type and VoiceOver acceptance
+  are not established by those arithmetic checks.
+
 ## Preserved design limitations
 
 - LevelGenerator's requested reverse-shuffle count is an attempt target, not the
