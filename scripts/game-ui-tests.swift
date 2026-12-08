@@ -80,6 +80,14 @@ final class GameFlowUITests: XCTestCase {
         capture("levels-after-next")
         app.buttons["Settings"].tap()
         ready(app.buttons["Done"])
+        // Product lookup may report the real simulator's unavailable store.
+        // Wait for that lookup to settle, then dismiss only its informational alert.
+        ready(app.buttons["Retry loading store"], seconds: 30)
+        let storeAlert = app.alerts["Store"]
+        if storeAlert.waitForExistence(timeout: 2) {
+            capture("settings-store-feedback")
+            storeAlert.buttons["OK"].tap()
+        }
         capture("settings-appearance")
         app.buttons["Done"].tap()
         ready(app.buttons["level-2"])
