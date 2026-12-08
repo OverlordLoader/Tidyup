@@ -39,6 +39,52 @@ struct LevelDef {
     let par: Int            // moves for 3 stars
 }
 
+struct TurnSnapshot: Codable {
+    let tubes: [TubeState]
+    let moves: Int
+}
+
+struct SavedRun: Codable {
+    let current: TurnSnapshot
+    let history: [TurnSnapshot]
+}
+
+/// Shared geometry is executable without SpriteKit so every level size can
+/// be checked against narrow screens. Keep space for HUD and bottom controls.
+struct BoardLayout {
+    let width: CGFloat
+    let segmentHeight: CGFloat
+    let positions: [CGPoint]
+
+    init(size: CGSize, count: Int) {
+        let columns = count <= 4 ? count : (count <= 6 ? 3 : (count <= 8 ? 4 : 5))
+        let rows = (count + columns - 1) / columns
+        let availableWidth = max(1, size.width - 40)
+        let availableHeight = max(1, size.height - 240)
+        let horizontal = availableWidth / (CGFloat(columns) * 68 + CGFloat(columns - 1) * 20)
+        let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
+            / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
+        let scale = min(1, horizontal, vertical)
+        let width = 68 * scale
+        let segmentHeight = 46 * scale
+        self.width = width
+        self.segmentHeight = segmentHeight
+        let gapX = 20 * scale
+        let gapY = 30 * scale
+        let height = segmentHeight * CGFloat(tubeCapacity) + 30
+        let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY
+        let top = 120 + availableHeight / 2 + gridHeight / 2
+        positions = (0..<count).map { index in
+            let row = index / columns
+            let column = index % columns
+            let inRow = min(columns, count - row * columns)
+            let rowWidth = CGFloat(inRow) * width + CGFloat(inRow - 1) * gapX
+            return CGPoint(x: size.width / 2 - rowWidth / 2 + CGFloat(column) * (width + gapX) + width / 2,
+                           y: top - CGFloat(row) * (height + gapY) - height)
+        }
+    }
+}
+
 // MARK: - Rules (single source of truth)
 
 /// Gameplay pour rules: source must be non-empty and not already complete,
@@ -117,12 +163,21 @@ func magicPourSolution(_ tubes: [TubeState], nodeLimit: Int = 2_000,
 
 /// Execute only the prefix ending at the first newly completed tube. The
 /// unused suffix remains a proof that the resulting board can still be solved.
-func magicPourResult(_ tubes: [TubeState]) -> [TubeState]? {
+struct MagicPourPlan {
+    let tubes: [TubeState]
+    let moves: [PourMove]
+}
+
+func magicPourPlan(_ tubes: [TubeState]) -> MagicPourPlan? {
     guard let solution = magicPourSolution(tubes) else { return nil }
     var result = tubes
+    var prefix: [PourMove] = []
     for move in solution {
         applyPour(tubes: &result, move: move)
-        if result[move.to].isComplete { return result }
+        prefix.append(move)
+        if result[move.to].isComplete { return MagicPourPlan(tubes: result, moves: prefix) }
     }
     return nil
 }
+
+func magicPourResult(_ tubes: [TubeState]) -> [TubeState]? { magicPourPlan(tubes)?.tubes }

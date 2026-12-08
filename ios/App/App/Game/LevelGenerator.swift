@@ -69,6 +69,9 @@ enum LevelGenerator {
         struct ReverseMove { let from: Int; let to: Int; let color: Int }
         var reverse: [ReverseMove] = []
 
+        // An attempt target, not a guaranteed shuffle length: legal reverse
+        // moves can exhaust earlier. Difficulty primarily changes color/spare
+        // counts; preserve the shipped deterministic deals and generous par.
         let targetMoves = 10 + index * 2
         var attempts = 0
         while reverse.count < targetMoves && attempts < targetMoves * 100 {

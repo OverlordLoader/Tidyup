@@ -66,6 +66,8 @@ struct LevelSelectView: View {
                 .padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.14)))
             }
+            .accessibilityIdentifier("level-\(i + 1)")
+            .accessibilityLabel("Level \(i + 1), \(progress.stars(for: i)) stars")
         } else {
             Image(systemName: "lock.fill")
                 .foregroundColor(.white.opacity(0.35))

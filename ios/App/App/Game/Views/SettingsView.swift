@@ -19,6 +19,9 @@ struct SettingsView: View {
                     }
                     Section {
                         restoreRow
+                        if !store.productsLoading {
+                            Button("Retry loading store") { Task { await store.requestProducts() } }
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -89,12 +92,13 @@ struct SettingsView: View {
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
                 } else {
-                    ProgressView().scaleEffect(0.8)
+                    if store.productsLoading { ProgressView().scaleEffect(0.8) }
+                    else { Text("Unavailable").font(.caption).foregroundColor(.secondary) }
                 }
             }
             .padding(.vertical, 4)
         }
-        .disabled(store.removeAds)
+        .disabled(store.removeAds || store.removeAdsProduct == nil || store.purchaseInProgress)
     }
 
     private var boosterRow: some View {
@@ -121,11 +125,13 @@ struct SettingsView: View {
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
                 } else {
-                    ProgressView().scaleEffect(0.8)
+                    if store.productsLoading { ProgressView().scaleEffect(0.8) }
+                    else { Text("Unavailable").font(.caption).foregroundColor(.secondary) }
                 }
             }
             .padding(.vertical, 4)
         }
+        .disabled(store.magicPourPackProduct == nil || store.purchaseInProgress)
     }
 
     private var restoreRow: some View {

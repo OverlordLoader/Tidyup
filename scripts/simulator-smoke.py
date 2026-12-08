@@ -5,10 +5,11 @@ artifact runs on a compatible Mac simulator, not on an iPhone or Windows.
 """
 import json
 import os
-from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import time
+from pathlib import Path
 
 OUTPUT = Path("simulator-output")
 
@@ -53,6 +54,9 @@ def main():
         time.sleep(8)
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "startup.png"))
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
+        subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
+                       check=True, timeout=720)
+        proof["ui_flow"] = "passed: magic/undo/relaunch/win/next/levels"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/App.app\n"

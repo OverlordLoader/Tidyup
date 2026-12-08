@@ -1,0 +1,79 @@
+import XCTest
+
+final class GameFlowUITests: XCTestCase {
+    private let app = XCUIApplication(bundleIdentifier: "app.tidyup.game")
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "-tidyup.store.magicPour", "2"]
+        app.launch()
+    }
+
+    private func ready(_ element: XCUIElement, seconds: Double = 15) {
+        let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: seconds), .completed)
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testPlayMagicUndoRelaunchWinNextAndLevels() throws {
+        ready(app.buttons["Play"])
+        app.buttons["Play"].tap()
+        ready(app.buttons["level-1"])
+        app.buttons["level-1"].tap()
+        let tube = app.buttons["tube-0"]
+        ready(tube)
+        capture("level-1-before")
+
+        let originalDescription = tube.label
+        let magic = app.buttons["Magic Pour"]
+        ready(magic)
+        magic.tap()
+        ready(app.buttons["Undo"])
+        capture("magic-pour-completed")
+        app.buttons["Undo"].tap()
+        ready(tube)
+        XCTAssertEqual(tube.label, originalDescription)
+
+        let board = LevelGenerator.generate(index: 0).tubes
+        let solution = try XCTUnwrap(magicPourSolution(board))
+        let first = try XCTUnwrap(solution.first)
+        app.buttons["tube-\(first.from)"].tap()
+        app.buttons["tube-\(first.to)"].tap()
+        ready(app.buttons["Undo"])
+        let savedSource = app.buttons["tube-\(first.from)"].label
+        let savedDestination = app.buttons["tube-\(first.to)"].label
+        app.terminate()
+        app.launch()
+        ready(app.buttons["Play"])
+        app.buttons["Play"].tap()
+        ready(app.buttons["level-1"])
+        app.buttons["level-1"].tap()
+        ready(tube)
+        XCTAssertEqual(app.buttons["tube-\(first.from)"].label, savedSource)
+        XCTAssertEqual(app.buttons["tube-\(first.to)"].label, savedDestination)
+        XCTAssertTrue(app.buttons["Undo"].isEnabled)
+        app.buttons["Undo"].tap()
+        ready(tube)
+
+        for move in solution {
+            ready(app.buttons["tube-\(move.from)"])
+            app.buttons["tube-\(move.from)"].tap()
+            app.buttons["tube-\(move.to)"].tap()
+        }
+        ready(app.buttons["Next"])
+        capture("level-1-win")
+        app.buttons["Next"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["Level 2"].exists)
+        app.buttons["Back to levels"].tap()
+        ready(app.buttons["level-2"])
+        XCTAssertFalse(app.staticTexts["Level Complete!"].exists)
+        capture("levels-after-next")
+    }
+}

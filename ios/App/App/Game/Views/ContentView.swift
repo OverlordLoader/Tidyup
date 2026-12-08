@@ -81,7 +81,9 @@ struct ContentView: View {
                 case .game(let i):
                     GameView(levelIndex: i,
                              onNext: i + 1 < LevelGenerator.totalLevels
-                                ? { path.append(.game(i + 1)) } : nil)
+                                ? { path = [.levels, .game(i + 1)] } : nil,
+                             onLevels: { path = [.levels] })
+                        .id(i)
                 }
             }
             .sheet(isPresented: $showHowTo) { howToSheet }
@@ -91,6 +93,10 @@ struct ContentView: View {
         .onAppear {
             soundOn = ProgressStore.shared.soundEnabled
             SoundManager.shared.enabled = soundOn
+        }
+        .onChange(of: progress.soundEnabled) { _, enabled in
+            soundOn = enabled
+            SoundManager.shared.enabled = enabled
         }
     }
 

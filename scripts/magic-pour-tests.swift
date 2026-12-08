@@ -8,12 +8,9 @@ func check(_ value: @autoclosure () -> Bool, _ message: String) {
     precondition(value(), message)
 }
 
-// UI/persistence are deliberately isolated; real Models, LevelGenerator and
-// GameEngine compile into this executable. This does not test StoreKit or ads.
-final class ProgressStore {
-    static let shared = ProgressStore()
-    func recordWin(level: Int, stars: Int) {}
-}
+// Only audio/haptics are isolated. Rules, engine, local progress and verified
+// transaction delivery compile from production. No real StoreKit purchase or
+// Google ad is performed; those remain sandbox/device acceptance requirements.
 enum TestSound { case click, complete }
 final class SoundManager {
     static let shared = SoundManager()
@@ -22,7 +19,11 @@ final class SoundManager {
 enum Haptics { static func tap() {}; static func complete() {} }
 
 @main struct MagicPourTests {
-    static func main() {
+    @MainActor static func main() throws {
+        let suite = "tidyup.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let progress = ProgressStore(defaults: defaults)
         let fixture = board([[0, 0, 1, 1], [1, 1, 0, 0], []])
         let original = fixture
         check(magicPourSolution(fixture, nodeLimit: 0) == nil, "Zero budget must fail closed")
@@ -36,6 +37,19 @@ enum Haptics { static func tap() {}; static func complete() {} }
         let started = Date()
         for index in 0..<LevelGenerator.totalLevels {
             let tubes = LevelGenerator.generate(index: index).tubes
+            check(tubes == LevelGenerator.generate(index: index).tubes, "Deterministic deal")
+            check(!isSolved(tubes) && !tubes.contains(where: { $0.isComplete }), "No pre-solved level")
+            for size in [CGSize(width: 320, height: 480), CGSize(width: 375, height: 667),
+                         CGSize(width: 430, height: 850), CGSize(width: 1024, height: 768)] {
+                let layout = BoardLayout(size: size, count: tubes.count)
+                for position in layout.positions {
+                    check(position.x - layout.width / 2 >= 19.9, "Left tube fits")
+                    check(position.x + layout.width / 2 <= size.width - 19.9, "Right tube fits")
+                    check(position.y >= 119.9, "Tube clears controls")
+                    check(position.y + layout.segmentHeight * 4 + 30 <= size.height - 119.9,
+                          "Tube clears HUD")
+                }
+            }
             guard let solution = magicPourSolution(tubes) else {
                 unavailable += 1
                 check(index >= 5, "Tutorial booster unexpectedly unavailable")
@@ -54,6 +68,22 @@ enum Haptics { static func tap() {}; static func complete() {} }
             check(isSolved(replay), "Witness must end solved")
             check(magicPourResult(tubes) == firstCompletion, "Booster stops at first completion")
             certified += 1
+            // Execute the witness through the actual input API, not just rules.
+            progress.clearRun(level: index)
+            let playing = GameEngine(levelIndex: index, progress: progress)
+            for move in solution {
+                playing.tapTube(move.from)
+                playing.tapTube(move.to)
+                playing.setBusy(false) // Only the animation clock is isolated.
+            }
+            check(playing.won, "Every certified witness wins through real input")
+            check(progress.loadRun(level: index) == nil, "Win clears unfinished run")
+            check(progress.stars(for: index) >= 1, "Win persists stars")
+            playing.celebrationFinished()
+            check(playing.showWinOverlay, "Celebration reveals win controls")
+            playing.restart()
+            check(!playing.won && !playing.showWinOverlay && playing.moves == 0,
+                  "Replay resets win and move state")
         }
         check(fixture == original, "Planning must not mutate input")
         // The original overwrite bug would fail these assertions on a mixed tube.
@@ -61,7 +91,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(histogram(result) == histogram(fixture), "Regression: no invented/destroyed colors")
         check(result != fixture, "Success cannot be a no-op")
 
-        let engine = GameEngine(levelIndex: 0)
+        let engine = GameEngine(levelIndex: 0, progress: progress)
         let before = engine.tubes
         var inventory = 2
         var charges = 0
@@ -86,6 +116,48 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(inventory == 1, "Undo must not recreate a consumed booster")
         check(engine.magicPour(authorize: charge), "Second use after undo is charged again")
         check(inventory == 0 && charges == 2, "No inventory duplication")
+        let resumed = GameEngine(levelIndex: 0, progress: ProgressStore(defaults: defaults))
+        check(resumed.tubes == engine.tubes && resumed.moves == engine.moves, "Relaunch restores board/moves")
+        resumed.undo()
+        check(resumed.tubes == before && resumed.moves == 0, "Relaunch preserves Undo")
+        check(inventory == 0, "Relaunch/undo never refunds booster inventory")
+        resumed.restart()
+        check(progress.loadRun(level: 0) == nil, "Restart clears saved run")
+        let corrupt = SavedRun(current: TurnSnapshot(tubes: board([[99]]), moves: 7), history: [])
+        progress.saveRun(level: 0, run: corrupt)
+        check(GameEngine(levelIndex: 0, progress: progress).tubes == before, "Invalid save resets safely")
+
+        let store = StoreManager(defaults: defaults, listenForTransactions: false)
+        try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
+        try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
+        check(store.magicPourCount == 5, "Duplicate verified delivery grants only once")
+        check(store.consumeBooster(), "Owned booster can be consumed")
+        let restoredStore = StoreManager(defaults: defaults, listenForTransactions: false)
+        try restoredStore.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
+        check(restoredStore.magicPourCount == 4, "Transaction replay after relaunch cannot refill spent boosts")
+        try restoredStore.applyVerifiedTransaction(id: 2, productID: StoreManager.magicPourPackID, revoked: true)
+        try restoredStore.applyVerifiedTransaction(id: 2, productID: StoreManager.magicPourPackID, revoked: false)
+        check(restoredStore.magicPourCount == 4, "Revoked and stale replay never grant inventory")
+        try restoredStore.applyVerifiedTransaction(id: 3, productID: StoreManager.removeAdsID, revoked: false)
+        check(restoredStore.removeAds, "Verified remove-ads grants entitlement")
+        try restoredStore.applyVerifiedTransaction(id: 3, productID: StoreManager.removeAdsID, revoked: true)
+        check(!restoredStore.removeAds, "Refund clears entitlement immediately")
+        restoredStore.grantRewardedBooster()
+        let rewardStore = StoreManager(defaults: defaults, listenForTransactions: false)
+        check(rewardStore.magicPourCount == 5, "Earned reward persists independently of board")
+        engine.setBusy(true)
+        check(!engine.magicPour(authorize: { rewardStore.consumeBooster() }), "Busy board retains earned reward")
+        check(rewardStore.magicPourCount == 5, "Unavailable application does not spend reward")
+        while rewardStore.consumeBooster() {}
+        check(rewardStore.magicPourCount == 0 && !rewardStore.consumeBooster(), "Inventory never negative")
+        defaults.set(Data("invalid".utf8), forKey: "tidyup.store.inventory.v1")
+        let corruptStore = StoreManager(defaults: defaults, listenForTransactions: false)
+        do {
+            try corruptStore.applyVerifiedTransaction(id: 4, productID: StoreManager.magicPourPackID, revoked: false)
+            preconditionFailure("Corrupt ledger must fail closed without finishing delivery")
+        } catch StoreError.persistenceUnavailable {}
+        check(!corruptStore.consumeBooster(), "Corrupt ledger cannot spend")
         print("PASS: rules + engine + undo/debit; certified \(certified) generated boards; \(unavailable) bounded no-ops; \(Date().timeIntervalSince(started)) seconds")
+        print("PASS: persisted runs, replay/restart/win, narrow/wide layouts, idempotent transactions, refunds and earned rewards")
     }
 }

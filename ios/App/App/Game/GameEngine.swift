@@ -32,11 +32,11 @@ final class GameEngine: ObservableObject {
     var levelNumber: Int { levelIndex + 1 }
     var canUndo: Bool { !history.isEmpty && !busy && !won }
 
-    private var magicCache: (board: [TubeState], result: [TubeState]?)?
+    private var magicCache: (board: [TubeState], result: MagicPourPlan?)?
 
-    private func plannedMagicPour() -> [TubeState]? {
+    private func plannedMagicPour() -> MagicPourPlan? {
         if let cache = magicCache, cache.board == tubes { return cache.result }
-        let result = magicPourResult(tubes)
+        let result = magicPourPlan(tubes)
         magicCache = (tubes, result)
         return result
     }
@@ -44,15 +44,42 @@ final class GameEngine: ObservableObject {
     var canMagicPour: Bool { !busy && !won && plannedMagicPour() != nil }
 
     private let initial: [TubeState]
-    private var history: [(tubes: [TubeState], moves: Int)] = []
+    private var history: [TurnSnapshot] = []
     private var completedNotified: Set<Int> = []
+    private let progress: ProgressStore
 
-    init(levelIndex: Int) {
+    init(levelIndex: Int, progress: ProgressStore = .shared) {
         let def = LevelGenerator.generate(index: levelIndex)
         self.levelIndex = levelIndex
         self.par = def.par
         self.tubes = def.tubes
         self.initial = def.tubes
+        self.progress = progress
+        if let saved = progress.loadRun(level: levelIndex) {
+            let colors = def.tubes.flatMap(\.segments).sorted()
+            func valid(_ turn: TurnSnapshot) -> Bool {
+                turn.moves >= 0 && turn.tubes.count == def.tubes.count
+                    && turn.tubes.allSatisfy { $0.segments.count <= tubeCapacity }
+                    && turn.tubes.flatMap(\.segments).sorted() == colors
+                    && !isSolved(turn.tubes)
+            }
+            if valid(saved.current), saved.history.allSatisfy(valid),
+               saved.history.count == saved.current.moves,
+               saved.history.enumerated().allSatisfy({ $0.element.moves == $0.offset }) {
+                tubes = saved.current.tubes
+                moves = saved.current.moves
+                history = saved.history
+                completedNotified = Set(tubes.indices.filter { tubes[$0].isComplete })
+            } else {
+                progress.clearRun(level: levelIndex)
+            }
+        }
+    }
+
+    private func saveRun() {
+        if won { progress.clearRun(level: levelIndex) }
+        else { progress.saveRun(level: levelIndex, run: SavedRun(
+            current: TurnSnapshot(tubes: tubes, moves: moves), history: history)) }
     }
 
     /// Called by the scene to lock/unlock input around animations.
@@ -74,7 +101,7 @@ final class GameEngine: ObservableObject {
                 selected = nil
                 onEvent?(.deselected(i))
             } else if let move = legalPour(tubes: tubes, from: s, to: i) {
-                history.append((tubes, moves))
+                history.append(TurnSnapshot(tubes: tubes, moves: moves))
                 applyPour(tubes: &tubes, move: move)
                 moves += 1
                 selected = nil
@@ -88,9 +115,10 @@ final class GameEngine: ObservableObject {
                 if isSolved(tubes) {
                     won = true
                     lastStars = earnedStars()
-                    ProgressStore.shared.recordWin(level: levelIndex, stars: lastStars)
+                    progress.recordWin(level: levelIndex, stars: lastStars)
                     onEvent?(.levelWon(stars: lastStars))
                 }
+                saveRun()
             } else {
                 onEvent?(.illegal(i))
             }
@@ -117,6 +145,7 @@ final class GameEngine: ObservableObject {
             restored = true
         }
         guard restored else { return }
+        saveRun()
         selected = nil
         completedNotified = Set(tubes.indices.filter { tubes[$0].isComplete })
         SoundManager.shared.play(.click)
@@ -129,16 +158,16 @@ final class GameEngine: ObservableObject {
     /// Undo restores the board, but does not refund a spent consumable.
     @discardableResult
     func magicPour(authorize: () -> Bool = { true }) -> Bool {
-        guard !busy, !won, let result = plannedMagicPour(), authorize() else { return false }
+        guard !busy, !won, let plan = plannedMagicPour(), authorize() else { return false }
+        let result = plan.tubes
         let completed = result.indices.filter { result[$0].isComplete && !tubes[$0].isComplete }
-        history.append((tubes, moves))
+        history.append(TurnSnapshot(tubes: tubes, moves: moves))
         tubes = result
         moves += 1
         selected = nil
         busy = true
-        onEvent?(.stateRestored)
+        for move in plan.moves { onEvent?(.pour(move)) }
         for idx in completed where !completedNotified.contains(idx) {
-            // stateRestored can finish synchronously and unlock input.
             busy = true
             completedNotified.insert(idx)
             onEvent?(.tubeCompleted(idx))
@@ -146,9 +175,10 @@ final class GameEngine: ObservableObject {
         if isSolved(tubes) {
             won = true
             lastStars = earnedStars()
-            ProgressStore.shared.recordWin(level: levelIndex, stars: lastStars)
+            progress.recordWin(level: levelIndex, stars: lastStars)
             onEvent?(.levelWon(stars: lastStars))
         }
+        saveRun()
         SoundManager.shared.play(.complete)
         Haptics.complete()
         return true
@@ -163,6 +193,7 @@ final class GameEngine: ObservableObject {
         showWinOverlay = false
         history = []
         completedNotified = []
+        progress.clearRun(level: levelIndex)
         SoundManager.shared.play(.click)
         Haptics.tap()
         onEvent?(.stateRestored)
