@@ -78,6 +78,11 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["level-2"])
         XCTAssertFalse(app.staticTexts["Level Complete!"].exists)
         capture("levels-after-next")
+        app.buttons["Settings"].tap()
+        ready(app.buttons["Done"])
+        capture("settings-appearance")
+        app.buttons["Done"].tap()
+        ready(app.buttons["level-2"])
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if !springboard.icons["Tidy Up!"].waitForExistence(timeout: 5) { springboard.swipeLeft() }

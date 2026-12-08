@@ -99,6 +99,8 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
         .tint(Color(hex: 0xFFD60A))
+        // The game uses dark backgrounds regardless of the device appearance.
+        .preferredColorScheme(.dark)
         .onAppear {
             soundOn = ProgressStore.shared.soundEnabled
             SoundManager.shared.enabled = soundOn

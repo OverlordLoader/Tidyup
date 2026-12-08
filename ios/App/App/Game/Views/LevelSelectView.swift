@@ -40,6 +40,7 @@ struct LevelSelectView: View {
                     Image(systemName: "gearshape.fill")
                         .foregroundColor(.white.opacity(0.85))
                 }
+                .accessibilityLabel("Settings")
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
