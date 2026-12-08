@@ -39,3 +39,9 @@
 - Invalid unfinished saves are retained under recovery keys with a visible
   player notice. The app never repairs a corrupt purchase ledger by resetting
   the paid balance.
+- Legacy builds did not store delivered transaction IDs. On the first upgrade,
+  an unfinished legacy transaction may already be reflected in the old integer
+  booster balance. Its delivery cannot be reconstructed from that balance:
+  suppressing it could withhold a paid purchase, while replaying it may duplicate
+  a legacy grant. The new ledger prevents repeats after first recorded delivery;
+  it does not retroactively prove exactly-once delivery by older versions.
