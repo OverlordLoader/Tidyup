@@ -28,6 +28,10 @@ final class GameEngine: ObservableObject {
 
     let levelIndex: Int
     let par: Int
+    /// True for the Daily Challenge board: no ladder progress, no win-streak
+    /// stake, reward paid once per day through DailyStore.
+    let isDaily: Bool
+    private let daily: DailyStore?
 
     /// Wired by the view to the SpriteKit scene.
     var onEvent: ((GameEvent) -> Void)?
@@ -54,10 +58,25 @@ final class GameEngine: ObservableObject {
 
     init(levelIndex: Int, progress: ProgressStore = .shared, meta: MetaStore = .shared) {
         let def = LevelGenerator.generate(index: levelIndex)
+        self.init(def: def, levelIndex: levelIndex, progress: progress, meta: meta, daily: nil)
+    }
+
+    /// Daily Challenge engine. The board comes from the UTC-date seed; the
+    /// mid-run save lives under level -1 so it can never collide with a
+    /// ladder level, and a win never touches ladder stars or unlocks.
+    init(dailyDef: LevelDef, daily: DailyStore,
+         progress: ProgressStore = .shared, meta: MetaStore = .shared) {
+        self.init(def: dailyDef, levelIndex: -1, progress: progress, meta: meta, daily: daily)
+    }
+
+    private init(def: LevelDef, levelIndex: Int, progress: ProgressStore, meta: MetaStore,
+                 daily: DailyStore?) {
         self.levelIndex = levelIndex
         self.par = def.par
         self.tubes = def.tubes
         self.initial = def.tubes
+        self.isDaily = daily != nil
+        self.daily = daily
         self.progress = progress
         self.meta = meta
         if let saved = progress.loadRun(level: levelIndex) {
@@ -190,7 +209,8 @@ final class GameEngine: ObservableObject {
         // STREAK RULE (see MetaStore): restarting before winning ends the
         // current win streak. Restart stays free — no hearts, no cost.
         // Restarting after a win (Replay) does not touch the streak.
-        if !won { meta.endStreak() }
+        // The daily board is never part of the ladder streak.
+        if !won, !isDaily { meta.endStreak() }
         tubes = initial
         moves = 0
         selected = nil
@@ -208,9 +228,19 @@ final class GameEngine: ObservableObject {
 
     /// Records a win once, in one place, for both win paths (tap pour and
     /// Magic Pour). Stars go to ProgressStore; coins/XP/streak go to MetaStore.
+    /// A daily win pays once per day through DailyStore/MetaStore and never
+    /// touches ladder stars, unlocks, or the win streak.
     private func recordWin() {
-        let isFirstWin = progress.stars(for: levelIndex) == 0
         lastStars = earnedStars()
+        if isDaily {
+            if let daily, daily.recordCompletion(stars: lastStars, moves: moves) {
+                lastReward = meta.recordDailyWin()
+            } else {
+                lastReward = nil
+            }
+            return
+        }
+        let isFirstWin = progress.stars(for: levelIndex) == 0
         progress.recordWin(level: levelIndex, stars: lastStars)
         lastReward = meta.recordWin(levelIndex: levelIndex, isFirstWin: isFirstWin,
                                     stars: lastStars)
@@ -220,7 +250,7 @@ final class GameEngine: ObservableObject {
     /// current win streak. Leaving after a win does nothing — the streak was
     /// already banked when the level was won.
     func endStreakForLeaving() {
-        guard !won else { return }
+        guard !won, !isDaily else { return }
         meta.endStreak()
     }
 

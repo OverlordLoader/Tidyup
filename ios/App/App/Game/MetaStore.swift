@@ -189,6 +189,31 @@ final class MetaStore: ObservableObject {
                          boosterDue: leveledUp)
     }
 
+    /// The reward for winning the Daily Challenge (MATCH 3). Paid exactly
+    /// once per day — DailyStore.recordCompletion guards the repeat. The
+    /// daily win pays 30 coins + 50 XP; a level-up pays the same bonus as a
+    /// ladder level-up (50 coins + 1 Magic Pour, +5 gems every 5th level).
+    /// A daily win does NOT touch the win streak or the ladder daily streak.
+    @discardableResult
+    func recordDailyWin() -> WinReward {
+        let xp = 50
+        let oldLevel = playerLevel
+        totalXP += xp
+        let newLevel = playerLevel
+        let leveledUp = newLevel > oldLevel
+        let levelUpCoins = leveledUp ? Self.levelUpCoinReward : 0
+        let gemsEarned = (leveledUp && newLevel % Self.levelUpGemEvery == 0)
+            ? Self.levelUpGemReward : 0
+        coins += 30 + levelUpCoins
+        gems += gemsEarned
+        save()
+        objectWillChange.send()
+        return WinReward(baseCoins: 30, streakBonus: 0, xp: xp,
+                         leveledUp: leveledUp, newLevel: newLevel,
+                         levelUpCoins: levelUpCoins, gems: gemsEarned,
+                         boosterDue: leveledUp)
+    }
+
     // MARK: - Streak rule
     //
     // STREAK RULE (Devikon model, adapted — no hearts): restarting a level or

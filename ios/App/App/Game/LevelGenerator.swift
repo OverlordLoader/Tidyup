@@ -44,7 +44,26 @@ enum LevelGenerator {
         var salt: UInt64 = 0
         while true {
             var rng = SeededRNG(seed: UInt64(index &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0x1234_5678)
-            if let level = shuffled(index: index, rng: &rng) { return level }
+            let (colors, emptyTubes) = config(for: index)
+            if let deal = shuffled(colors: colors, emptyTubes: emptyTubes,
+                                   targetMoves: 10 + index * 2, rng: &rng) {
+                return LevelDef(index: index, tubes: deal.tubes, par: deal.par)
+            }
+            salt &+= 1
+        }
+    }
+
+    /// The daily board (MATCH 3): same seed for everyone each day, 4 colors
+    /// + 2 empty tubes, certified solvable by the same inverse-replay check
+    /// as the ladder. `index` is -1 — the daily is not a ladder level and
+    /// never touches ladder progress.
+    static func generateDaily(seed: UInt64) -> LevelDef {
+        var salt: UInt64 = 0
+        while true {
+            var rng = SeededRNG(seed: seed &+ salt)
+            if let deal = shuffled(colors: 4, emptyTubes: 2, targetMoves: 16, rng: &rng) {
+                return LevelDef(index: -1, tubes: deal.tubes, par: deal.par)
+            }
             salt &+= 1
         }
     }
@@ -59,8 +78,8 @@ enum LevelGenerator {
     /// Every shipped level is then CERTIFIED: the recorded inverse sequence is
     /// replayed through the real gameplay rules, and the deal is accepted only
     /// if every inverse is legal and the board ends solved.
-    private static func shuffled(index: Int, rng: inout SeededRNG) -> LevelDef? {
-        let (colors, emptyTubes) = config(for: index)
+    private static func shuffled(colors: Int, emptyTubes: Int, targetMoves: Int,
+                                 rng: inout SeededRNG) -> (tubes: [TubeState], par: Int)? {
         let total = colors + emptyTubes
         var tubes: [TubeState] = (0..<colors).map { color in
             TubeState(segments: Array(repeating: color, count: tubeCapacity))
@@ -72,7 +91,6 @@ enum LevelGenerator {
         // An attempt target, not a guaranteed shuffle length: legal reverse
         // moves can exhaust earlier. Difficulty primarily changes color/spare
         // counts; preserve the shipped deterministic deals and generous par.
-        let targetMoves = 10 + index * 2
         var attempts = 0
         while reverse.count < targetMoves && attempts < targetMoves * 100 {
             attempts += 1
@@ -108,6 +126,6 @@ enum LevelGenerator {
 
         // The inverse sequence IS a solution, so par stays fair and achievable.
         let par = reverse.count + colors
-        return LevelDef(index: index, tubes: tubes, par: par)
+        return (tubes, par)
     }
 }
