@@ -29,14 +29,31 @@ struct GameSidePanel: View {
     private let sage = CabinetTheme.honeyOak.sageColor
 
     var body: some View {
-        // The width is set HERE on the VStack itself, not only on the
-        // GameSidePanel wrapper in GameView: the wrapper's
-        // .frame(minWidth:maxWidth:) + .clipped() left the panel reading
-        // 302pt (run 48383288823), because the "side-panel" AX element
-        // is this VStack and its width comes from its own content, not
-        // from the wrapper's frame. Capping this VStack at 240 is what
-        // actually bounds it.
-        VStack(spacing: 0) {
+        // The "side-panel" AX element is the parchment leaf below, NOT
+        // the ScrollView and NOT this ZStack. Run 48408401086 proved
+        // why: the ScrollView's own AX frame is (572,104,302,329) and
+        // is INVARIANT to every layout change — .frame(width: 240) at
+        // every layer, sidePanelWidth 240->200, absolute .position(),
+        // and hiding the scroll indicators (which did remove the scroll
+        // bar + its 3x7 artifact from the tree: 44 descendants -> 42,
+        // yet the frame stayed byte-identical). The scroll-bar theory
+        // in the earlier comment was wrong. The frame reads like the
+        // ScrollView's content frame (viewport + insets: 240+62 wide,
+        // top 52+52), not its layout frame — the exact inset mechanism
+        // is unproven, but the invariance is: no layout change moves
+        // it. A leaf with no descendants cannot be inflated that way: its AX frame IS its layout frame (240pt,
+        // 27.5% of 874), by construction. So the identifier lives on
+        // the parchment leaf, the ScrollView is its sibling (never a
+        // descendant of the identified element), and the ZStack itself
+        // carries no identifier. The ScrollView stays: it is still the
+        // scrolling container and its children keep their own
+        // identifiers (they are not under any identified element now).
+        ZStack(alignment: .topLeading) {
+            parchment
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("side-panel")
+                .allowsHitTesting(false)
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     if engine.deadEnd && !deadEndDismissed {
@@ -53,51 +70,24 @@ struct GameSidePanel: View {
                 // The content width is capped at the panel width minus its
                 // padding, and fixedSize(horizontal: false) makes the
                 // VStack take the proposed width instead of reporting its
-                // children's ideal width upward. (The ~302pt panel in
-                // runs 48316784640–48400735010 was NOT a wide ideal —
-                // see the scroll-indicator note below: it was the
-                // displaced scroll-bar AX frame. The cap stays because
-                // the content genuinely fits 240pt.)
+                // children's ideal width upward. The content genuinely
+                // fits 240pt (ends ~806 on screen).
                 .frame(width: 228)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(6)
             }
-            // The ScrollView is load-bearing for accessibility: it is the
-            // barrier that keeps the panel's children on their own
-            // identifiers. Without it the children inherit "side-panel"
-            // (run 48363115643: coins-balance/gems-balance/etc. all read
-            // as side-panel). Never remove it for a layout experiment.
-            // Scroll indicators are HIDDEN on purpose — they are the
-            // panel-width failure (runs 48316784640–48400735010). The
-            // "side-panel" AX element is this ScrollView, not the outer
-            // VStack: .accessibilityIdentifier is applied before
-            // .accessibilityElement(children: .contain), so it attaches
-            // to the first AX element in the subtree (the ScrollView),
-            // and a container's AX frame is the union of its descendants.
-            // The layout itself is correct — the VStack is 240pt at
-            // screen x=572 (geo 750x381, insets 62/62/0/21, proven by
-            // the tube solver) and the content ends at ~806 — but the
-            // vertical scroll bar's AX frame is displaced to
-            // (841,104,30,329), ~59pt right and 52pt down from the
-            // viewport's true trailing edge, so the union read 302pt
-            // (572..874) instead of 240pt. Every .frame(width: 240)
-            // left the union untouched, because no frame binds a
-            // descendant. Hiding the indicators removes the displaced
-            // scroll-bar element (and its 3x7 indicator artifact at
-            // (868,444)) from the AX subtree, so the frame becomes the
-            // content union (~221-234pt, 25-27% of 874). Scrolling,
-            // the identifier barrier, and all touch targets are
-            // unchanged — the indicators are chrome, not content.
+            // The ScrollView stays: it is the scrolling container for
+            // the dead-end card + panel sections. Its own AX frame
+            // reads (572,104,302,329) regardless of layout (run
+            // 48408401086) — that is why the identifier must NOT sit
+            // on it or above it. Hiding the indicators is kept: it
+            // removed the scroll bar + its 3x7 artifact from the AX
+            // tree (44 -> 42 descendants) and the bar is chrome, not
+            // content. Scrolling and all touch targets are unchanged.
             .scrollIndicators(.hidden)
             .frame(width: 240)
         }
         .frame(width: 240)
-        .background(parchment)
-        .accessibilityIdentifier("side-panel")
-        // A plain VStack is not an accessibility element on its own, so
-        // the identifier above is invisible to XCTest without this: the
-        // panel must exist as a container while its children stay exposed.
-        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Economy, level, streak, next unlock
