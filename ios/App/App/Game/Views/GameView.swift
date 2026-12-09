@@ -437,7 +437,14 @@ struct GameView: View {
     /// The panel is 240pt of the 874pt landscape width (27.5%, inside
     /// the file's 24-28% target — the old 320pt was 37% and squeezed
     /// the board). The board gets everything else.
-    private static let sidePanelWidth: CGFloat = 240
+    // DIAGNOSTIC (run 48370081445): temporarily 200 instead of 240.
+    // The panel has read exactly 302pt in every run despite
+    // .frame(width: 240) at every layer (content cap, fixedSize,
+    // ZStack pin, ScrollView frame). If it reads 262 now, the frame
+    // IS applied and something adds a constant 62; if it still reads
+    // 302, the frame is ignored entirely and the width comes from
+    // elsewhere. Revert after the diagnostic run.
+    private static let sidePanelWidth: CGFloat = 200
     private static let hudHeight: CGFloat = 52
 
     /// The board's sub-rect inside the full screen, in scene (y-up)
