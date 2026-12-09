@@ -159,6 +159,11 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["booster-extraBottle"].value as? String, "3 boosters")
         XCTAssertEqual(app.buttons["booster-magicPour"].value as? String, "2 boosters")
 
+        // Step 2: the panel is 24-28% of the app width (240pt of 874).
+        let panelRatio = panel.frame.width / app.frame.width
+        XCTAssertGreaterThanOrEqual(panelRatio, 0.24)
+        XCTAssertLessThanOrEqual(panelRatio, 0.28)
+
         // The quest slot is a clearly-marked empty container — no fake
         // quest data — and it is on screen, not scrolled away. The slot
         // VStack carries no container identifier (one would swallow the
@@ -184,20 +189,63 @@ final class GameFlowUITests: XCTestCase {
         }
 
         // Realistic mid-run state for the fun check: two pours in, board
-        // dense and colorful, panel alive — then Restart (free) returns
-        // the fresh board so the journey test still starts clean.
+        // dense and colorful, panel alive — then keep playing the
+        // solver's line until a bottle completes, and capture it: one
+        // uninterrupted volume of glossy liquid + cork (step 1). Then
+        // Restart (free) returns the fresh board so the journey test
+        // still starts clean.
         let solution = try XCTUnwrap(magicPourSolution(freshBoard))
-        for move in solution.prefix(2) {
+        // One move: tap source, tap destination, then settle — the pour
+        // is ~0.9s and the tube buttons are disabled while the engine
+        // is busy, so tapping the next move too early drops it. The
+        // first move also catches the stream mid-flight (step 1):
+        // lift (0.12s) + move (0.18s) put the transfer at ~0.3-0.75s.
+        let playMove: (PourMove, Bool) -> Void = { move, catchStream in
             ready(app.buttons["tube-\(move.from)"])
             app.buttons["tube-\(move.from)"].tap()
             app.buttons["tube-\(move.to)"].tap()
+            if catchStream {
+                Thread.sleep(forTimeInterval: 0.5)
+                capture("pour-midstream")
+                Thread.sleep(forTimeInterval: 0.7)
+            } else {
+                Thread.sleep(forTimeInterval: 1.2)
+            }
         }
+        // The engine commits at tap, so a tube's label reads complete
+        // at once; the cork + sparkle land ~1.3s later, after the pour.
+        let anyComplete: () -> Bool = {
+            (0..<freshBoard.count).contains(where: {
+                app.buttons["tube-\($0)"].label.contains(", complete")
+            })
+        }
+        for (i, move) in solution.prefix(2).enumerated() { playMove(move, i == 0) }
         ready(app.buttons["tube-0"])
         capture("landscape-midrun")
         // Full-frame probe (Package C-L): the app-window capture above
         // is 1206x1206 with the side panel cut off; this one should be
         // the whole 2622x1206 screen with the panel visible.
         captureFullFrame("panel-fullframe")
+        var completedBottle = false
+        if anyComplete() {
+            Thread.sleep(forTimeInterval: 2)
+            capture("completed-bottle")
+            captureFullFrame("completed-bottle-fullframe")
+            completedBottle = true
+        } else {
+            for move in solution.dropFirst(2).prefix(8) {
+                playMove(move, false)
+                if anyComplete() {
+                    Thread.sleep(forTimeInterval: 2)
+                    capture("completed-bottle")
+                    captureFullFrame("completed-bottle-fullframe")
+                    completedBottle = true
+                    break
+                }
+            }
+        }
+        XCTAssertTrue(completedBottle,
+                      "no bottle completed in the first 10 solver moves — the completed-bottle capture (seamless liquid + cork) has no subject")
         app.buttons["Restart"].tap()
         ready(app.buttons["tube-0"])
         XCTAssertEqual(app.buttons["tube-0"].label, uiTubeLabel(freshBoard[0], index: 0))
@@ -745,6 +793,14 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(xp.exists)
         XCTAssertLessThan(xp.frame.height, 20,
                           "XP text height \(xp.frame.height) — it must be one line")
+        // Display settings exist (step 1): Color Assistance picker +
+        // Fast animations toggle. Read-only — nothing is toggled here.
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(container("color-assistance-picker")
+            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["fast-animations-toggle"].exists)
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
         capture("home-cosmetics")
 
         // Gift sheet: ONE ROW of all 7 day cells across the wide sheet.

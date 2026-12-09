@@ -4,6 +4,7 @@ import SwiftUI
 /// Every row does something real — no dead UI (Apple review rule).
 struct SettingsView: View {
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var display = DisplaySettings.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -11,6 +12,22 @@ struct SettingsView: View {
             ZStack {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 List {
+                    Section {
+                        Picker("Color Assistance", selection: $display.colorAssistance) {
+                            ForEach(ColorAssistanceMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("color-assistance-picker")
+                        Toggle("Fast animations", isOn: $display.fastAnimations)
+                            .accessibilityIdentifier("fast-animations-toggle")
+                    } header: {
+                        Text("Display").foregroundColor(.white.opacity(0.6))
+                    } footer: {
+                        Text("Standard shows glossy liquid. Symbols adds small shapes on the liquid for colorblind play. Contrast outlines each color. Fast animations shortens pours.")
+                            .foregroundColor(.white.opacity(0.6))
+                    }
                     Section {
                         removeAdsRow
                         boosterRow

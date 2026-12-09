@@ -1,8 +1,13 @@
 import SwiftUI
 
-/// Coins + gems pill in the deep-plum/candy style. Shown on the home screen
-/// and the level-select screen. Balances are live from MetaStore.
+/// Coins + gems pill. Shown on the home screen and the level-select
+/// screen (`.standard`, deep-plum/candy style) and on the parchment
+/// gameplay side panel (`.parchment`: walnut chips, ivory text).
+/// Balances are live from MetaStore. Labels and identifiers are the
+/// same in both variants — tests assert "Coins 0"/"Gems 0".
 struct CurrencyHUD: View {
+    enum Variant { case standard, parchment }
+    var variant: Variant = .standard
     @ObservedObject var meta: MetaStore
 
     var body: some View {
@@ -21,12 +26,14 @@ struct CurrencyHUD: View {
                 .font(.caption)
             Text("\(label) \(value)")
                 .font(.subheadline.bold())
-                .foregroundColor(.white)
+                .foregroundColor(variant == .parchment ? Color(hex: 0xFFF2DD) : .white)
                 .accessibilityIdentifier(id)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.white.opacity(0.12))
+        .background(variant == .parchment
+                    ? Color(hex: 0x67412B)
+                    : Color.white.opacity(0.12))
         .clipShape(Capsule())
     }
 }

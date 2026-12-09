@@ -25,6 +25,9 @@ struct GameView: View {
     @ObservedObject private var store = StoreManager.shared
     @ObservedObject private var meta = MetaStore.shared
     @ObservedObject private var progress = ProgressStore.shared
+    /// Display settings (Color Assistance, fast animations): a mode
+    /// change re-renders the board through the scene, same state.
+    @ObservedObject private var display = DisplaySettings.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
@@ -53,7 +56,7 @@ struct GameView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(hex: 0x17102E).ignoresSafeArea()
+                Color(hex: 0x35251E).ignoresSafeArea()
                 if let scene {
                     SpriteView(scene: scene)
                         .accessibilityHidden(true)
@@ -120,6 +123,7 @@ struct GameView: View {
                 }
             }
             .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
+            .onChange(of: display.colorAssistance) { _, _ in scene?.refreshAppearance() }
             .onChange(of: scenePhase) { _, phase in scene?.isPaused = phase != .active }
             .onChange(of: progress.soundEnabled) { _, enabled in
                 soundOn = enabled
@@ -424,8 +428,10 @@ struct GameView: View {
 
     /// The side panel's fixed width and the HUD's fixed height. The HUD's
     /// content is 44pt buttons + 8pt of top padding, so 52pt exactly.
-    /// The board gets everything else.
-    private static let sidePanelWidth: CGFloat = 320
+    /// The panel is 240pt of the 874pt landscape width (27.5%, inside
+    /// the file's 24-28% target — the old 320pt was 37% and squeezed
+    /// the board). The board gets everything else.
+    private static let sidePanelWidth: CGFloat = 240
     private static let hudHeight: CGFloat = 52
 
     /// The board's sub-rect inside the full screen, in scene (y-up)

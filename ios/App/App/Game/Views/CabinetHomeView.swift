@@ -72,6 +72,10 @@ struct BrassPlaque: View {
                     startPoint: .topLeading, endPoint: .bottomTrailing))
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color(hex: 0x6B4E12), lineWidth: 1.5)
+            // Inner bevel line: a cheap depth cue on the brass.
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.30), lineWidth: 1)
+                .padding(2.5)
             Text("Tidy Up!")
                 .font(.system(size: 26, weight: .black, design: .rounded))
                 .foregroundColor(Color(hex: 0x3A2410))
@@ -164,6 +168,11 @@ struct CabinetBottle: View {
                         }
                         .frame(width: 20)
                     }
+                    // Rim: a thin light line under the cork — the open
+                    // mouth's edge, matching the board bottles.
+                    Rectangle()
+                        .fill(Color.white.opacity(0.35))
+                        .frame(width: 30, height: 2)
                     // Glass body.
                     ZStack(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: 14)
@@ -184,14 +193,22 @@ struct CabinetBottle: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.bottom, 5)
                         .padding(.horizontal, 5)
-                        // Meniscus: a bright arc on the top liquid surface.
-                        // The ellipse is bottom-aligned in the glass ZStack,
-                        // so it must rise to the surface: liquid top sits
-                        // (5pt inset + layers) above the glass bottom.
-                        Ellipse()
-                            .fill(Color.white.opacity(0.35))
-                            .frame(width: 36, height: 6)
-                            .offset(y: -(CGFloat(colors.count) * layerHeight) - 2)
+                        // Meniscus: light surface of the top color + a
+                        // thin white gloss cap, matching the board
+                        // bottles' two-part meniscus. The ellipse is
+                        // bottom-aligned in the glass ZStack, so it must
+                        // rise to the surface: liquid top sits (5pt inset
+                        // + layers) above the glass bottom.
+                        if let topId = colors.last {
+                            Ellipse()
+                                .fill(Color(uiColor: Palette.color(id: topId).lightSK))
+                                .frame(width: 36, height: 6)
+                                .offset(y: -(CGFloat(colors.count) * layerHeight) - 2)
+                            Ellipse()
+                                .fill(Color.white.opacity(0.75))
+                                .frame(width: 25, height: 3)
+                                .offset(y: -(CGFloat(colors.count) * layerHeight) - 4)
+                        }
                         // One symbol per liquid layer.
                         VStack(spacing: 0) {
                             ForEach(colors.reversed(), id: \.self) { id in
@@ -246,8 +263,10 @@ struct CabinetBottle: View {
 struct CabinetShelf: View {
     @State private var doorsOpen = true
 
-    /// Three half-filled bottles, distinct colors per bottle.
-    private let bottleSets = [[0, 1], [4, 5], [8, 9]]
+    /// Three half-filled bottles, distinct colors per bottle. Each new
+    /// hue sits beside its nearest neighbor (Cherry/Bubblegum,
+    /// Mint/Lagoon) so the startup screenshot proves them apart.
+    private let bottleSets = [[0, 8], [4, 9], [6, 7]]
 
     // 192pt, not 200: the parked doors span the compartment plus one
     // door-width each side, and the 330pt sideboard (Package C-L) leaves
@@ -406,5 +425,12 @@ struct WoodSignButton: View {
             }
         }
         .buttonStyle(.plain)
+        // Fixed height: the sign is a prominent wooden BUTTON (~88pt),
+        // not a board. The label's shape-backed ZStack is flexible, so
+        // without this the VStack split its leftover space between the
+        // sign and the Spacer below it — the sign stretched to 200pt
+        // (run 48305235907) even after the nails moved to an overlay.
+        // The Spacer absorbs all the slack now.
+        .frame(height: 88)
     }
 }

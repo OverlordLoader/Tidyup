@@ -11,7 +11,8 @@ let tubeCapacity = 4
 /// and the unit tests share them — one table, no drift.
 ///
 /// MATCH 20: every color carries its own distinct symbol, rendered ON the
-/// liquid segments (see TubeNode). VoiceOver keeps the color names.
+/// liquid (see BottleNode / LiquidRenderer, symbols mode only — standard
+/// mode shows clean liquid). VoiceOver keeps the color names.
 enum ColorSymbol: String, CaseIterable {
     case circle, triangle, square, diamond, star, heart, hexagon, crescent, plus, bolt
 }

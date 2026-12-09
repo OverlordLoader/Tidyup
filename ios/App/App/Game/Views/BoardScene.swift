@@ -1,11 +1,16 @@
 import SpriteKit
 import UIKit
 
-/// SpriteKit playfield: renders tubes, pour animations, and celebrations.
+/// SpriteKit playfield: renders bottles, pour animations, and celebrations.
 /// The GameEngine owns rules and state; this scene owns the juice.
+///
+/// The board lives in the same apothecary as the startup (ChatGPT liquid
+/// direction, Dec 9): cabinet-recess background, wooden shelves with
+/// contact shadows, and code-drawn glossy bottles (BottleNode) with
+/// continuous liquid — no purple gradient, no chip rendering.
 final class BoardScene: SKScene {
     private weak var engine: GameEngine?
-    private var tubeNodes: [TubeNode] = []
+    private var tubeNodes: [BottleNode] = []
     private var visualTubes: [TubeState] = []
     private var eventQueue: [GameEvent] = []
     private var animating = false
@@ -14,7 +19,7 @@ final class BoardScene: SKScene {
         didSet {
             if reduceMotion {
                 children.filter { $0.name == "ambient" }.forEach { $0.removeFromParent() }
-            } else if oldValue && view != nil { startAmbientBubbles() }
+            } else if oldValue && view != nil { startAmbientMotes() }
         }
     }
     private let palette = Palette.all
@@ -64,42 +69,75 @@ final class BoardScene: SKScene {
             visualTubes = engine.tubes
             renderAll()
         }
-        if !reduceMotion { startAmbientBubbles() }
+        if !reduceMotion { startAmbientMotes() }
+    }
+
+    /// Re-render after a Display setting changes (Color Assistance mode):
+    /// same board, new look. No state change, no event.
+    func refreshAppearance() {
+        renderAll()
     }
 
     // MARK: - Background
 
+    /// The apothecary recess: warm dark wood, plank seams, warm overhead
+    /// light, shaded edges. The old purple gradient and colored glows are
+    /// gone — the board lives in the same cabinet as the startup.
     private func buildBackground() {
-        let tex = NodeTextures.verticalGradient(top: UIColor(hex: 0x2B1B4D),
-                                                bottom: UIColor(hex: 0x17102E))
+        let theme = CabinetTheme.honeyOak
+        let tex = NodeTextures.verticalGradient(top: UIColor(hex: theme.recessTop),
+                                                bottom: UIColor(hex: theme.recessBottom))
         let bg = SKSpriteNode(texture: tex, size: CGSize(width: size.width, height: size.height + 2))
         bg.position = CGPoint(x: size.width / 2, y: size.height / 2)
         bg.zPosition = -10
         addChild(bg)
 
-        let glows: [(CGFloat, CGFloat, CGFloat, UInt32)] = [
-            (0.20, 0.78, 150, 0xFF5FD2),
-            (0.85, 0.38, 170, 0x3AB6FF),
-            (0.68, 0.88, 120, 0xA259FF),
-        ]
-        for (fx, fy, r, hex) in glows {
-            let g = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: hex),
-                                 size: CGSize(width: r * 2, height: r * 2))
-            g.colorBlendFactor = 1
-            g.alpha = 0.14
-            g.position = CGPoint(x: size.width * fx, y: size.height * fy)
-            g.zPosition = -9
-            addChild(g)
+        // Vertical plank seams in the recess wall.
+        for i in 1..<6 {
+            let seam = SKSpriteNode(color: UIColor.black.withAlphaComponent(0.18),
+                                    size: CGSize(width: 1.5, height: size.height))
+            seam.position = CGPoint(x: size.width * CGFloat(i) / 6, y: size.height / 2)
+            seam.zPosition = -9
+            addChild(seam)
         }
+
+        // Warm overhead light from the top center.
+        let light = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: 0xFFB85C),
+                                 size: CGSize(width: size.width * 1.2, height: size.height * 0.9))
+        light.colorBlendFactor = 1
+        light.alpha = 0.16
+        light.position = CGPoint(x: size.width / 2, y: size.height * 0.92)
+        light.zPosition = -9
+        addChild(light)
+
+        // Vignette: darken the top and bottom edges so the board sits forward.
+        let topShade = SKSpriteNode(
+            texture: NodeTextures.verticalGradient(
+                top: UIColor.black.withAlphaComponent(0.28), bottom: .clear),
+            size: CGSize(width: size.width, height: size.height * 0.22))
+        topShade.position = CGPoint(x: size.width / 2, y: size.height - size.height * 0.11)
+        topShade.zPosition = -9
+        addChild(topShade)
+        let bottomShade = SKSpriteNode(
+            texture: NodeTextures.verticalGradient(
+                top: .clear, bottom: UIColor.black.withAlphaComponent(0.28)),
+            size: CGSize(width: size.width, height: size.height * 0.22))
+        bottomShade.position = CGPoint(x: size.width / 2, y: size.height * 0.11)
+        bottomShade.zPosition = -9
+        addChild(bottomShade)
     }
 
-    private func startAmbientBubbles() {
-        for _ in 0..<10 {
-            let b = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
-                                 size: CGSize(width: 26, height: 26))
+    /// Warm dust motes drifting in the lantern light — the old ambient
+    /// bubbles, re-tinted: smaller, fewer, fainter, and never inside a
+    /// bottle (the file: avoid moving particles inside idle bottles).
+    private func startAmbientMotes() {
+        for _ in 0..<8 {
+            let b = SKSpriteNode(texture: NodeTextures.softCircle,
+                                 color: UIColor(hex: 0xFFD9A0),
+                                 size: CGSize(width: 14, height: 14))
             b.colorBlendFactor = 1
             b.name = "ambient"
-            b.alpha = 0.10
+            b.alpha = 0.07
             b.position = CGPoint(x: CGFloat.random(in: 0...size.width),
                                  y: CGFloat.random(in: 0...size.height))
             b.zPosition = -8
@@ -111,7 +149,7 @@ final class BoardScene: SKScene {
                 .fadeAlpha(to: 0, duration: 1.0),
                 .run { [weak b, weak self] in
                     b?.position = CGPoint(x: CGFloat.random(in: 0...(self?.size.width ?? 300)), y: -30)
-                    b?.alpha = 0.10
+                    b?.alpha = 0.07
                 },
             ])
             b.run(.repeatForever(drift))
@@ -129,7 +167,7 @@ final class BoardScene: SKScene {
         tubeW = w
         segH = s
         for i in 0..<n {
-            let node = TubeNode(index: i, tubeW: w, segH: s)
+            let node = BottleNode(index: i, tubeW: w, segH: s)
             node.homePosition = layout.positions[i]
             node.zPosition = 0
             addChild(node)
@@ -138,13 +176,20 @@ final class BoardScene: SKScene {
         buildShelves(layout: layout, tubeWidth: w)
     }
 
-    /// Wooden shelf planks under each tube row (§4B): without them the
-    /// tubes float on bare purple (see the mid-run captures — two rows
-    /// with nothing under them). Code-drawn wood in the cabinet's own
-    /// tones, one plank per row, spanning the row plus a small margin.
-    /// zPosition -2/-1 keeps them behind the tubes (z 0) so taps still
-    /// land on tubes, and rebuildScene rebuilds them with the board.
+    /// Wooden shelves with a visible top surface, a beveled front edge,
+    /// a darker underside, a shadow cast on the wall, and a contact
+    /// shadow under each bottle — so the bottles look like they rest on
+    /// the shelf instead of floating in front of a background. The old
+    /// planks were flat gradient rectangles with a single highlight.
+    /// Contact shadows are static, per home position: they stay put when
+    /// a bottle lifts to pour, which a shadow glued to the bottle would
+    /// not (a deliberate deviation from the file's node hierarchy, where
+    /// ContactShadowNode sits under BottleNode).
+    /// zPosition -4..-1 keeps the shelves behind the bottles (z 0) so
+    /// taps still land on bottles, and rebuildScene rebuilds them with
+    /// the board.
     private func buildShelves(layout: BoardLayout, tubeWidth: CGFloat) {
+        let theme = CabinetTheme.honeyOak
         let rows = Dictionary(grouping: layout.positions, by: { round($0.y) })
         for (_, rowPositions) in rows {
             guard let rowY = rowPositions.first?.y else { continue }
@@ -152,28 +197,53 @@ final class BoardScene: SKScene {
             let maxX = (rowPositions.map(\.x).max() ?? 0) + tubeWidth / 2
             let centerX = (minX + maxX) / 2
             let plankW = maxX - minX + 20
-            let plankH: CGFloat = 10
             let plankTop = rowY - 3
-            let plank = SKSpriteNode(
+            // Shadow cast onto the cabinet wall, behind and below the plank.
+            let wallShadow = SKSpriteNode(color: UIColor.black.withAlphaComponent(0.25),
+                                          size: CGSize(width: plankW + 6, height: 10))
+            wallShadow.position = CGPoint(x: centerX, y: plankTop - 16)
+            wallShadow.zPosition = -4
+            addChild(wallShadow)
+            // Top surface: honey-oak, so the bottles read as sitting ON it.
+            let top = SKSpriteNode(
                 texture: NodeTextures.verticalGradient(
-                    top: UIColor(hex: 0x9A6A35), bottom: UIColor(hex: 0x6B4423)),
-                size: CGSize(width: plankW, height: plankH))
-            plank.position = CGPoint(x: centerX, y: plankTop - plankH / 2)
-            plank.zPosition = -2
-            addChild(plank)
-            // Top highlight: the plank's lit edge.
+                    top: UIColor(hex: theme.honeyOak), bottom: UIColor(hex: theme.shelfTop)),
+                size: CGSize(width: plankW, height: 7))
+            top.position = CGPoint(x: centerX, y: plankTop - 3.5)
+            top.zPosition = -2
+            addChild(top)
+            // Beveled front edge: a bright line along the plank's front top.
             let edge = SKSpriteNode(
-                color: UIColor(white: 1, alpha: 0.25),
+                color: UIColor(white: 1, alpha: 0.35),
                 size: CGSize(width: plankW, height: 1.5))
             edge.position = CGPoint(x: centerX, y: plankTop - 0.75)
             edge.zPosition = -1
             addChild(edge)
+            // Darker underside.
+            let under = SKSpriteNode(
+                texture: NodeTextures.verticalGradient(
+                    top: UIColor(hex: theme.shelfBottom), bottom: UIColor(hex: 0x4A2C12)),
+                size: CGSize(width: plankW, height: 7))
+            under.position = CGPoint(x: centerX, y: plankTop - 10.5)
+            under.zPosition = -2
+            addChild(under)
+            // Contact shadow under each bottle, on the shelf top.
+            for pos in rowPositions {
+                let shadow = SKSpriteNode(texture: NodeTextures.softCircle, color: .black,
+                                          size: CGSize(width: tubeWidth * 0.9, height: 10))
+                shadow.colorBlendFactor = 1
+                shadow.alpha = 0.45
+                shadow.position = CGPoint(x: pos.x, y: plankTop - 4)
+                shadow.zPosition = -1
+                addChild(shadow)
+            }
         }
     }
 
     private func renderAll() {
         for (i, node) in tubeNodes.enumerated() where i < visualTubes.count {
             node.render(visualTubes[i], palette: palette)
+            node.setCorked(visualTubes[i].isComplete, animate: false)
             node.setSelected(engine?.selected == i)
             node.setHinted(engine?.hintMove?.from == i || engine?.hintMove?.to == i)
             node.setScale(1.0)
@@ -187,9 +257,9 @@ final class BoardScene: SKScene {
         guard let engine, let touch = touches.first else { return }
         let p = touch.location(in: self)
         var node: SKNode? = atPoint(p)
-        while let n = node, !(n is TubeNode) { node = n.parent }
-        if let tube = node as? TubeNode {
-            engine.tapTube(tube.index)
+        while let n = node, !(n is BottleNode) { node = n.parent }
+        if let bottle = node as? BottleNode {
+            engine.tapTube(bottle.index)
         }
     }
 
@@ -289,81 +359,39 @@ final class BoardScene: SKScene {
         run(.wait(forDuration: 0.20), completion: completion)
     }
 
+    /// One transfer via PourAnimator: lift, move+tilt, continuous stream
+    /// with both volumes moving, return, settle. The engine already
+    /// committed the move to the model, and Magic Pour can queue several
+    /// legal moves before animation starts — so this event's before/after
+    /// states come from the visualTubes shadow, not the engine's final
+    /// board. The shadow advances to the after-state up front, so a
+    /// resize mid-pour rebuilds from the committed board.
     private func animatePour(_ move: PourMove, completion: @escaping () -> Void) {
         guard move.from < tubeNodes.count, move.to < tubeNodes.count else { completion(); return }
         let fromNode = tubeNodes[move.from]
         let toNode = tubeNodes[move.to]
-        let color = palette[move.color % palette.count].skColor
-
-        // The pour consumes the selection: drop the source tube back down.
-        fromNode.setSelected(false)
-
-        // Liquid leaves the source immediately; the stream sells the travel.
-        visualTubes[move.from].segments.removeLast(move.count)
-        fromNode.render(visualTubes[move.from], palette: palette)
-        let dx = toNode.position.x - fromNode.position.x
-        fromNode.tilt(angle: dx > 0 ? -0.4 : 0.4)
-        SoundManager.shared.play(.pour)
-
-        let start = fromNode.convert(CGPoint(x: 0, y: fromNode.tubeH + 6), to: self)
-        let end = toNode.convert(CGPoint(x: 0, y: toNode.tubeH + 6), to: self)
-        let path = CGMutablePath()
-        path.move(to: start)
-        path.addQuadCurve(to: end,
-                          control: CGPoint(x: (start.x + end.x) / 2,
-                                           y: max(start.y, end.y) + 70))
-        for k in 0..<3 {
-            let blob = SKSpriteNode(texture: NodeTextures.softCircle, color: color,
-                                    size: CGSize(width: 20, height: 20))
-            blob.colorBlendFactor = 1
-            blob.position = start
-            blob.zPosition = 20
-            addChild(blob)
-            let follow = SKAction.follow(path, asOffset: false, orientToPath: false, duration: 0.36)
-            follow.timingMode = .easeIn
-            blob.run(.sequence([
-                .wait(forDuration: 0.16 + Double(k) * 0.07),
-                follow,
-                .removeFromParent(),
-            ]))
-        }
-
-        let arrive = SKAction.sequence([
-            .wait(forDuration: 0.16 + 0.36 + 0.14),
-            .run { [weak self] in
-                guard let self else { return }
-                // Replay this event's move, not the engine's final board. Magic
-                // Pour can queue several legal moves before animation starts.
-                self.visualTubes[move.to].segments.append(contentsOf: repeatElement(move.color, count: move.count))
-                toNode.render(self.visualTubes[move.to], palette: self.palette)
-                toNode.popTop()
-                self.burst(at: end, colors: [color, .white], count: 14,
-                           speed: 160, lifetime: 0.45, scale: 0.35)
-                SoundManager.shared.play(.pop)
-                Haptics.pour()
-            },
-            .wait(forDuration: 0.22),
-            .run { fromNode.untilt() },
-            .wait(forDuration: 0.18),
-        ])
-        run(arrive, completion: completion)
+        let sourceBefore = visualTubes[move.from]
+        let targetBefore = visualTubes[move.to]
+        var sourceAfter = sourceBefore
+        sourceAfter.segments.removeLast(move.count)
+        var targetAfter = targetBefore
+        targetAfter.segments.append(contentsOf: repeatElement(move.color, count: move.count))
+        visualTubes[move.from] = sourceAfter
+        visualTubes[move.to] = targetAfter
+        let animator = PourAnimator(scene: self)
+        animator.run(move: move, from: fromNode, to: toNode,
+                     sourceBefore: sourceBefore, targetBefore: targetBefore,
+                     sourceAfter: sourceAfter, targetAfter: targetAfter,
+                     palette: palette, completion: completion)
     }
 
+    /// Restrained completion: cork pops in, 2-3 gold sparkles, gentle
+    /// cork sound, subtle haptic. The old 30-particle burst + 1.10 scale
+    /// pop is gone (see CompletionEffect).
     private func animateComplete(_ index: Int, completion: @escaping () -> Void) {
         guard index < tubeNodes.count else { completion(); return }
-        let node = tubeNodes[index]
-        let pos = node.convert(CGPoint(x: 0, y: node.tubeH / 2), to: self)
-        burst(at: pos,
-              colors: [.white, UIColor(hex: 0xFFD60A), UIColor(hex: 0xFF9F1C)],
-              count: 30, speed: 260, lifetime: 0.7, scale: 0.4)
-        SoundManager.shared.play(.complete)
-        Haptics.complete()
-        let pop = SKAction.sequence([
-            .scale(to: 1.10, duration: 0.12),
-            .scale(to: 1.0, duration: 0.20),
-        ])
-        pop.timingMode = .easeInEaseOut
-        node.run(pop, completion: completion)
+        CompletionEffect.play(on: tubeNodes[index], palette: palette)
+        run(.wait(forDuration: 0.4), completion: completion)
     }
 
     private func animateIllegal(_ index: Int, completion: @escaping () -> Void) {
@@ -410,43 +438,15 @@ final class BoardScene: SKScene {
             times: colors.indices.map { NSNumber(value: Double($0) / Double(max(colors.count - 1, 1))) })
         e.zPosition = 60
         addChild(e)
+        // The file targets 0.8-1.5s for the completion celebration before
+        // the next-level control is available (was 2.4s): the overlay
+        // goes up at 1.2s, the confetti keeps falling behind it until
+        // 2.4s. Skipping the celebration is still open (see report).
         run(.sequence([
-            .wait(forDuration: 2.4),
+            .wait(forDuration: 1.2),
+            .run { [weak self] in self?.engine?.celebrationFinished() },
+            .wait(forDuration: 1.2),
             .run { e.removeFromParent() },
-        ]), completion: { [weak self] in
-            self?.engine?.celebrationFinished()
-            completion()
-        })
-    }
-
-    // MARK: - Particles
-
-    private func burst(at pos: CGPoint, colors: [SKColor], count: Int,
-                       speed: CGFloat, lifetime: CGFloat, scale: CGFloat) {
-        let e = SKEmitterNode()
-        e.particleTexture = NodeTextures.softCircle
-        e.numParticlesToEmit = count
-        e.particleBirthRate = CGFloat(count) / 0.15
-        e.particleLifetime = lifetime
-        e.particleLifetimeRange = lifetime * 0.4
-        e.particleSpeed = speed
-        e.particleSpeedRange = speed * 0.6
-        e.emissionAngleRange = .pi * 2
-        e.particleScale = scale
-        e.particleScaleRange = scale * 0.5
-        e.particleAlpha = 1
-        e.particleAlphaSpeed = -1.2
-        if colors.count == 1 {
-            e.particleColor = colors[0]
-        } else {
-            e.particleColorSequence = SKKeyframeSequence(
-                keyframeValues: colors,
-                times: colors.indices.map { NSNumber(value: Double($0) / Double(max(colors.count - 1, 1))) })
-        }
-        e.particleBlendMode = .add
-        e.position = pos
-        e.zPosition = 50
-        addChild(e)
-        e.run(.sequence([.wait(forDuration: 1.4), .removeFromParent()]))
+        ]), completion: completion)
     }
 }

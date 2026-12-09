@@ -18,6 +18,16 @@ struct GameSidePanel: View {
     var onDeadEndRestart: () -> Void
     var onOpenShop: () -> Void
 
+    // Parchment treatment (CabinetTheme.honeyOak): the mock's parchment
+    // panel with dark text. The dead-end card keeps its orange + white.
+    private let parchment = CabinetTheme.honeyOak.parchmentColor
+    private let parchmentDeep = CabinetTheme.honeyOak.parchmentDeepColor
+    private let darkText = CabinetTheme.honeyOak.darkTextColor
+    private let mutedText = CabinetTheme.honeyOak.darkTextColor.opacity(0.65)
+    private let walnut = CabinetTheme.honeyOak.walnutColor
+    private let ivoryText = CabinetTheme.honeyOak.ivoryTextColor
+    private let sage = CabinetTheme.honeyOak.sageColor
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -36,7 +46,7 @@ struct GameSidePanel: View {
                 .padding(6)
             }
         }
-        .background(Color(hex: 0x241640))
+        .background(parchment)
         .accessibilityIdentifier("side-panel")
         // A plain VStack is not an accessibility element on its own, so
         // the identifier above is invisible to XCTest without this: the
@@ -46,27 +56,29 @@ struct GameSidePanel: View {
 
     // MARK: - Economy, level, streak, next unlock
 
+    /// Two rows at 240pt: the currency chips, then the stars pill.
+    /// One row no longer fits "Coins 0" + "Gems 0" + stars.
     private var economyRow: some View {
-        HStack(spacing: 8) {
-            CurrencyHUD(meta: meta)
+        VStack(alignment: .leading, spacing: 6) {
+            CurrencyHUD(variant: .parchment, meta: meta)
             HStack(spacing: 4) {
                 Image(systemName: "star.fill")
-                    .foregroundColor(.yellow)
+                    .foregroundColor(Color(hex: 0xFFD60A))
                     .font(.caption)
                 Text("\(progress.totalStars)")
                     .font(.subheadline.bold())
-                    .foregroundColor(.white)
+                    .foregroundColor(ivoryText)
                     .accessibilityIdentifier("stars-balance")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Color.white.opacity(0.12))
+            .background(walnut)
             .clipShape(Capsule())
         }
     }
 
     /// Level, XP, streak, and next unlock in one card: the panel is only
-    /// ~320pt tall in landscape, so the progress hook shares one card
+    /// ~240pt tall in landscape, so the progress hook shares one card
     /// instead of three. All values are real MetaStore data: a level-up
     /// pays coins + one Magic Pour, +5 gems every 5th level.
     private var progressCard: some View {
@@ -77,37 +89,37 @@ struct GameSidePanel: View {
                     .font(.caption)
                 Text("Level \(meta.playerLevel)")
                     .font(.subheadline.bold())
-                    .foregroundColor(.white)
+                    .foregroundColor(darkText)
                     .accessibilityIdentifier("player-level")
                 Spacer()
                 Text("\(meta.xpIntoLevel) / \(meta.xpNeededForNextLevel) XP")
                     .font(.caption)
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(mutedText)
             }
             ProgressView(value: Double(meta.xpIntoLevel),
                          total: Double(meta.xpNeededForNextLevel))
-                .tint(Color(hex: 0xFFD60A))
+                .tint(sage)
             HStack(spacing: 6) {
                 Image(systemName: "flame.fill")
                     .foregroundColor(Color(hex: 0xFF8A00))
                     .font(.caption)
                 Text("Win streak \(meta.currentWinStreak)")
                     .font(.caption.bold())
-                    .foregroundColor(.white)
+                    .foregroundColor(darkText)
                 Spacer()
                 Text("Best \(meta.bestWinStreak)")
                     .font(.caption)
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(mutedText)
             }
             Text(nextUnlockText)
                 .font(.caption)
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(darkText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("next-unlock")
         }
         .padding(6)
-        .background(Color.white.opacity(0.08))
+        .background(parchmentDeep)
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
@@ -159,11 +171,11 @@ struct GameSidePanel: View {
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
                 }
-                .foregroundColor(.white)
+                .foregroundColor(ivoryText)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Color.white.opacity(disabled ? 0.06 : 0.16))
+                .background(walnut.opacity(disabled ? 0.35 : 1))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
-                .opacity(disabled ? 0.45 : 1)
+                .opacity(disabled ? 0.55 : 1)
                 Text("\(count)")
                     .font(.caption2.bold())
                     .foregroundColor(Color(hex: 0x2B1B4D))
@@ -207,15 +219,15 @@ struct GameSidePanel: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "list.bullet.rectangle")
-                    .foregroundColor(Color(hex: 0xFFD60A))
+                    .foregroundColor(Color(hex: 0xFF8A00))
                     .font(.caption)
                 Text("Recipe Quests")
                     .font(.subheadline.bold())
-                    .foregroundColor(.white)
+                    .foregroundColor(darkText)
             }
             Text("No quests yet — new recipes are on the way.")
                 .font(.caption)
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(mutedText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("quest-slot-empty")
@@ -224,7 +236,7 @@ struct GameSidePanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(Color.white.opacity(0.25),
+                .stroke(darkText.opacity(0.35),
                         style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
         )
     }
@@ -234,23 +246,23 @@ struct GameSidePanel: View {
     private func hintCard(_ text: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "lightbulb.fill")
-                .foregroundColor(Color(hex: 0xFFD60A))
+                .foregroundColor(Color(hex: 0xFF8A00))
             Text(text)
                 .font(.subheadline.bold())
-                .foregroundColor(.white)
+                .foregroundColor(darkText)
                 .accessibilityIdentifier("hint-text")
             Spacer()
             Button { engine.clearHint() } label: {
                 Image(systemName: "xmark")
                     .font(.caption.bold())
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(mutedText)
                     .frame(width: 28, height: 28)
             }
             .accessibilityLabel("Dismiss hint")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.16))
+        .background(parchmentDeep)
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 

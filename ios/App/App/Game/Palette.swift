@@ -51,10 +51,21 @@ struct GameColor: Identifiable, Equatable, Hashable {
 enum Palette {
     /// Names come from ColorCatalog (Models.swift) — the single source of
     /// truth shared with the engine and the tests. Hexes live here.
+    ///
+    /// Reconciled 10-color table (ChatGPT liquid direction, Dec 9):
+    /// the 8 named hues map onto the 8 closest ids, and the two ids no
+    /// ladder level uses (8 Bubblegum, 9 Lagoon — levels top out at 8
+    /// colors) get two further distinguishable hues. Bubblegum is a
+    /// vivid magenta (#E0218A, hue ~322) — apart from Rose (345, lighter)
+    /// and Amethyst (272); Lagoon is a deep teal (#007A8C, lightness
+    /// ~27%) — apart from Jade (172, mid) and Sky (200, light) by hue
+    /// and lightness both. The startup shelf pairs each new hue with its
+    /// nearest neighbor (Cherry/Bubblegum, Mint/Lagoon) so the screenshot
+    /// proves them apart; level 50 shows ids 0-7.
     static let all: [GameColor] = {
         let hexes: [UInt32] = [
-            0xFF3B5C, 0xFF8A00, 0xFFD60A, 0x7ED957, 0x00C2A8,
-            0x3AB6FF, 0x5B5FE9, 0xA259FF, 0xFF5FD2, 0x00B4D8,
+            0xEF527D, 0xF39A32, 0xF5D547, 0x7BC64D, 0x19B9A6,
+            0x49B6ED, 0x6269DC, 0xA368E4, 0xE0218A, 0x007A8C,
         ]
         precondition(ColorCatalog.names.count == hexes.count,
                      "ColorCatalog names and Palette hexes must match")

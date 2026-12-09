@@ -163,7 +163,7 @@ struct ContentView: View {
             .padding(10)
         }
         .frame(width: 330)
-        .background(Color.white.opacity(0.06))
+        .background(Color(hex: 0x2A1A0C).opacity(0.55))
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .accessibilityIdentifier("home-sideboard")
     }
@@ -220,15 +220,15 @@ struct ContentView: View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundColor(Color(hex: 0xFFD60A))
+                .foregroundColor(Color(hex: 0x67412B))
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.bold())
-                    .foregroundColor(.white)
+                    .foregroundColor(Color(hex: 0x2E2118))
                 Text(detail)
                     .font(.caption2)
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(Color(hex: 0x2E2118).opacity(0.65))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -236,7 +236,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 48)
         .padding(.horizontal, 12)
-        .background(Color.white.opacity(0.12))
+        .background(Color(hex: 0xF3E5C9))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
