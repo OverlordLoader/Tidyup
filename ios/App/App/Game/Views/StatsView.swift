@@ -6,6 +6,7 @@ import SwiftUI
 struct StatsView: View {
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var meta = MetaStore.shared
+    @ObservedObject private var daily = DailyStore.shared
     @Environment(\.dismiss) private var dismiss
 
     private var levelsCleared: Int { progress.stars.values.filter { $0 > 0 }.count }
@@ -66,6 +67,10 @@ struct StatsView: View {
                                 id: "stat-best-streak")
                         statRow(title: "Daily streak", value: meta.dailyStreak,
                                 id: "stat-daily-streak")
+                        statRow(title: "Daily challenge streak", value: daily.dailyStreak,
+                                id: "stat-daily-challenge-streak")
+                        statRow(title: "Best daily challenge streak", value: daily.bestDailyStreak,
+                                id: "stat-best-daily-challenge-streak")
                         statRow(title: "Chests opened", value: meta.chestsOpened,
                                 id: "stat-chests-opened")
                     } header: {

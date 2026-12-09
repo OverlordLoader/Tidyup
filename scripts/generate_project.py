@@ -28,8 +28,10 @@ SWIFT_SOURCES = [
     "Game/Views/TubeNode.swift",
     "Game/Views/SettingsView.swift",
     "Game/MetaStore.swift",
+    "Game/DailyStore.swift",
     "Game/Views/CurrencyHUD.swift",
     "Game/Views/StatsView.swift",
+    "Game/Views/DailyViews.swift",
 ]
 RESOURCE_FILES = [
     ("Assets.xcassets", "wrapper.assetcatalog"),

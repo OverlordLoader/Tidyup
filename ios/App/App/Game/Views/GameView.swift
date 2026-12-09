@@ -5,6 +5,10 @@ struct GameView: View {
     let levelIndex: Int
     let onNext: (() -> Void)?
     let onLevels: (() -> Void)?
+    /// Set for the Daily Challenge board: the store behind the streak/share
+    /// text, and the action that returns home when the daily is done.
+    private let dailyStore: DailyStore?
+    private let onDailyDone: (() -> Void)?
 
     @StateObject private var engine: GameEngine
     @State private var scene: BoardScene?
@@ -26,7 +30,20 @@ struct GameView: View {
         self.levelIndex = levelIndex
         self.onNext = onNext
         self.onLevels = onLevels
+        self.dailyStore = nil
+        self.onDailyDone = nil
         _engine = StateObject(wrappedValue: GameEngine(levelIndex: levelIndex))
+        _soundOn = State(initialValue: ProgressStore.shared.soundEnabled)
+    }
+
+    /// Daily Challenge board: same board for everyone today (UTC-date seed).
+    init(dailyDef: LevelDef, daily: DailyStore, onDone: (() -> Void)? = nil) {
+        self.levelIndex = -1
+        self.onNext = nil
+        self.onLevels = nil
+        self.dailyStore = daily
+        self.onDailyDone = onDone
+        _engine = StateObject(wrappedValue: GameEngine(dailyDef: dailyDef, daily: daily))
         _soundOn = State(initialValue: ProgressStore.shared.soundEnabled)
     }
 
@@ -133,10 +150,13 @@ struct GameView: View {
             .accessibilityLabel("Back to levels")
             Spacer()
             VStack(spacing: 2) {
-                Text("Level \(engine.levelNumber)")
+                Text(engine.isDaily ? "Daily Challenge" : "Level \(engine.levelNumber)")
                     .font(.headline)
                     .foregroundColor(.white)
-                Text("Moves \(engine.moves) · Par \(engine.par)")
+                    .accessibilityIdentifier(engine.isDaily ? "daily-title" : "level-title")
+                Text(engine.isDaily
+                     ? "\(DailyStore.dayLabel()) · Moves \(engine.moves) · Par \(engine.par)"
+                     : "Moves \(engine.moves) · Par \(engine.par)")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.7))
             }
@@ -242,7 +262,7 @@ struct GameView: View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 16) {
-                Text("Level Complete!")
+                Text(engine.isDaily ? "Daily Complete!" : "Level Complete!")
                     .font(.title.bold())
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
@@ -277,6 +297,28 @@ struct GameView: View {
                         .background(Color.white.opacity(0.12))
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
+                } else if engine.isDaily {
+                    // Replay after today's daily was already completed: stars
+                    // still count, but the reward was paid once only.
+                    Text("Already claimed today — replay for fun, no extra reward.")
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("daily-replay-note")
+                }
+                if engine.isDaily {
+                    // Shareable result: stars/pours/hints/streak, never the
+                    // solution (no spoilers). Text only, no account, offline.
+                    ShareLink(item: dailyShareText) {
+                        Label("Share Result", systemImage: "square.and.arrow.up")
+                            .font(.headline)
+                            .foregroundColor(Color(hex: 0x2B1B4D))
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 12)
+                            .background(Color(hex: 0xFFD60A))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                    .accessibilityIdentifier("share-daily-result")
                 }
                 VStack(spacing: 12) {
                     Button("Replay") { engine.restart() }
@@ -294,7 +336,11 @@ struct GameView: View {
                         guard !leavingLevel else { return }
                         leavingLevel = true
                         SoundManager.shared.play(.click)
-                        AdsManager.shared.showInterstitialIfDue { returnToLevels() }
+                        if engine.isDaily {
+                            onDailyDone?()
+                        } else {
+                            AdsManager.shared.showInterstitialIfDue { returnToLevels() }
+                        }
                     }
                     .buttonStyle(WinButtonStyle())
                 }
@@ -305,6 +351,14 @@ struct GameView: View {
             .padding(.horizontal, 20)
         }
         .transition(.scale.combined(with: .opacity))
+    }
+
+    /// Share text for the daily result: stars, pours, hints (0 — no hint
+    /// booster exists yet), and the daily streak. No solution, no spoilers.
+    private var dailyShareText: String {
+        let stars = String(repeating: "⭐", count: engine.lastStars)
+        let streak = dailyStore?.dailyStreak ?? 0
+        return "Tidy Up! Daily \(DailyStore.dayLabel()): \(stars) in \(engine.moves) pours, 0 hints, 🔥 \(streak)-day streak. Can you beat it?"
     }
 
     private func returnToLevels() {
