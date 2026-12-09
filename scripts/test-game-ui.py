@@ -107,7 +107,7 @@ def main():
             "-derivedDataPath", str(OUTPUT / "build"), "-jobs", "2",
             "-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=NO",
             "-resultBundlePath", str(evidence / "GameFlow.xcresult"),
-        ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=700)
+        ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
         subprocess.run([
             "xcrun", "xcresulttool", "export", "attachments",
             "--path", str(evidence / "GameFlow.xcresult"),

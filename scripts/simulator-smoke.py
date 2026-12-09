@@ -90,7 +90,7 @@ def main():
                      orientation="landscape", startup_pixels=f"{shot_w}x{shot_h}",
                      startup_rotated_from_portrait_framebuffer=rotated)
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
-                       check=True, timeout=720)
+                       check=True, timeout=940)
         proof["ui_flow"] = "passed: landscape layout/panel/quest slot/orientation lock, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"

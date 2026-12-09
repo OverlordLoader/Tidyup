@@ -65,6 +65,23 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: seconds), .completed)
     }
 
+    /// Scroll a List-backed sheet until a row exists. SwiftUI Lists
+    /// virtualize off-screen rows, and in a short landscape sheet only
+    /// the first few rows are in the accessibility tree — so a row must
+    /// be revealed before it is read. Swipes up first (rows below), then
+    /// down (rows above) so callers need not track scroll position.
+    private func reveal(_ element: XCUIElement, attempts: Int = 8) {
+        if element.exists { return }
+        for _ in 0..<attempts {
+            app.swipeUp()
+            if element.exists { return }
+        }
+        for _ in 0..<attempts {
+            app.swipeDown()
+            if element.exists { return }
+        }
+    }
+
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -283,13 +300,21 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(totalStars, 1)
         app.buttons["Stats"].tap()
         ready(app.buttons["Done"])
+        reveal(app.staticTexts["stat-levels-cleared"])
         XCTAssertEqual(app.staticTexts["stat-levels-cleared"].label, "1")
+        reveal(app.staticTexts["stat-total-stars"])
         XCTAssertEqual(app.staticTexts["stat-total-stars"].label, "\(totalStars)")
+        reveal(app.staticTexts["stat-current-streak"])
         XCTAssertEqual(app.staticTexts["stat-current-streak"].label, "0")
+        reveal(app.staticTexts["stat-best-streak"])
         XCTAssertEqual(app.staticTexts["stat-best-streak"].label, "1")
+        reveal(app.staticTexts["stat-daily-streak"])
         XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
+        reveal(app.staticTexts["stat-chests-opened"])
         XCTAssertEqual(app.staticTexts["stat-chests-opened"].label, "0")
+        reveal(app.staticTexts["stat-player-level"])
         XCTAssertEqual(app.staticTexts["stat-player-level"].label, "Level 2")
+        reveal(app.staticTexts["stat-perfect-levels"])
         XCTAssertTrue(app.staticTexts["stat-perfect-levels"].exists)
         capture("stats-page")
         app.buttons["Done"].tap()
@@ -338,6 +363,19 @@ final class GameFlowUITests: XCTestCase {
             ready(app.buttons["tube-\(move.from)"])
             app.buttons["tube-\(move.from)"].tap()
             app.buttons["tube-\(move.to)"].tap()
+        }
+        // The pours must actually land: the board after the witness must
+        // match the witness applied to the fresh board. If a tap missed,
+        // fail here with the board state instead of waiting on the banner.
+        ready(app.buttons["tube-0"])
+        capture("dead-end-board")
+        var expectedBoard = freshBoard
+        for move in witness.path { applyPour(tubes: &expectedBoard, move: move) }
+        for index in freshBoard.indices {
+            let label = app.buttons["tube-\(index)"].label
+            XCTAssertEqual(uiParseTubeLabel(label).segments,
+                           expectedBoard[index].segments,
+                           "tube \(index) after witness pours: \(label)")
         }
         XCTAssertTrue(app.staticTexts["dead-end-title"].waitForExistence(timeout: 15))
         capture("dead-end-banner")
@@ -548,8 +586,11 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
         app.buttons["Stats"].tap()
         ready(app.buttons["Done"])
+        reveal(app.staticTexts["stat-daily-challenge-streak"])
         XCTAssertEqual(app.staticTexts["stat-daily-challenge-streak"].label, "1")
+        reveal(app.staticTexts["stat-best-daily-challenge-streak"])
         XCTAssertEqual(app.staticTexts["stat-best-daily-challenge-streak"].label, "1")
+        reveal(app.staticTexts["stat-daily-streak"])
         XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
         capture("stats-daily")
         app.buttons["Done"].tap()

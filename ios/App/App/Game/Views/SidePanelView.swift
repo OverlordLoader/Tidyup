@@ -38,6 +38,10 @@ struct GameSidePanel: View {
         }
         .background(Color(hex: 0x241640))
         .accessibilityIdentifier("side-panel")
+        // A plain VStack is not an accessibility element on its own, so
+        // the identifier above is invisible to XCTest without this: the
+        // panel must exist as a container while its children stay exposed.
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Economy, level, streak, next unlock
@@ -218,6 +222,7 @@ struct GameSidePanel: View {
         )
         .accessibilityIdentifier("quest-slot")
         .accessibilityLabel("Recipe Quests, no quests yet")
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Hint card
@@ -320,6 +325,7 @@ struct GameSidePanel: View {
         .background(Color(hex: 0xB45309))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityIdentifier("dead-end-banner")
+        .accessibilityElement(children: .contain)
     }
 
     private var deadEndBottleLabel: String {
