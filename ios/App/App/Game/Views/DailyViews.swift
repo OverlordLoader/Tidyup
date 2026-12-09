@@ -180,15 +180,16 @@ struct DailyWheelView: View {
                         }
                         .padding(.top, 12)
                         .frame(width: 320)
-                        // The wheel identifier lives here (outer ZStack),
-                        // not on the GeometryReader/ZStack inside `wheel`:
-                        // both are transparent to the AX tree, so .combine
-                        // + identifier there produced no element (runs
-                        // 48344231396, 48353374929). This is a plain
-                        // container, like the gift cells. The Spin button
-                        // is a sibling (right column), so combining the
-                        // wheel + pointer loses nothing.
-                        .accessibilityElement(children: .combine)
+                        // .ignore (not .combine): the wheel's GeometryReader
+                        // breaks .combine — neither the GeometryReader, the
+                        // inner ZStack, nor this outer ZStack produced an
+                        // element with .combine + identifier (runs
+                        // 48344231396–48363115643). With .ignore the
+                        // children are hidden from the AX tree and this
+                        // ZStack is a single element with the identifier.
+                        // The Spin button is a sibling (right column), so
+                        // it is unaffected.
+                        .accessibilityElement(children: .ignore)
                         .accessibilityIdentifier("bonus-wheel")
                         .accessibilityLabel("Bonus wheel, 8 prizes")
                         VStack(alignment: .leading, spacing: 16) {

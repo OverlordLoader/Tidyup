@@ -30,26 +30,35 @@ struct GameSidePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // DIAGNOSTIC (run 48353374929): ScrollView removed
-            // temporarily — if the panel becomes 240 without it, the
-            // ScrollView (or its content minimum) is the 302 driver.
-            // The quest slot will be cut off this run; that is expected
-            // and the PANEL-DIAG print (before the quest assertion) is
-            // the signal.
-            VStack(alignment: .leading, spacing: 6) {
-                if engine.deadEnd && !deadEndDismissed {
-                    deadEndCard
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if engine.deadEnd && !deadEndDismissed {
+                        deadEndCard
+                    }
+                    if let hintText = engine.hintText {
+                        hintCard(hintText)
+                    }
+                    economyRow
+                    progressCard
+                    boosterGrid
+                    questSlot
                 }
-                if let hintText = engine.hintText {
-                    hintCard(hintText)
-                }
-                economyRow
-                progressCard
-                boosterGrid
-                questSlot
+                // The content width is capped at the panel width minus its
+                // padding, and fixedSize(horizontal: false) makes the
+                // VStack take the proposed width instead of reporting its
+                // children's ideal width upward (a wide ideal is what
+                // stretched the panel to ~302pt in runs 48316784640–
+                // 48363115643 despite the .frame(width: 240)).
+                .frame(width: 228)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(6)
             }
-            .frame(width: 228)
-            .padding(6)
+            // The ScrollView is load-bearing for accessibility: it is the
+            // barrier that keeps the panel's children on their own
+            // identifiers. Without it the children inherit "side-panel"
+            // (run 48363115643: coins-balance/gems-balance/etc. all read
+            // as side-panel). Never remove it for a layout experiment.
+            .frame(width: 240)
         }
         .background(parchment)
         .accessibilityIdentifier("side-panel")
