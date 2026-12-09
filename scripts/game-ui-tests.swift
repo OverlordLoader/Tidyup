@@ -1,5 +1,53 @@
 import XCTest
 
+/// The 10 color names in id order — the same table as ColorCatalog.
+private let uiColorNames = ["Cherry", "Tangerine", "Lemon", "Lime", "Mint",
+                            "Sky", "Blueberry", "Grape", "Bubblegum", "Lagoon"]
+
+/// BFS over legal pours for a board with no solution within the engine's
+/// dead-end budget (10,000 nodes, matching GameEngine.deadEndNodeLimit).
+/// Returns the pour sequence, or nil when the board never dead-ends.
+private func deadEndPath(from start: [TubeState], maxDepth: Int = 6) -> [PourMove]? {
+    var seen: Set<[[Int]]> = [start.map(\.segments)]
+    var queue: [(board: [TubeState], path: [PourMove])] = [(start, [])]
+    var head = 0
+    while head < queue.count, queue.count < 20_000 {
+        let (board, path) = queue[head]; head += 1
+        if !path.isEmpty, magicPourSolution(board, nodeLimit: 10_000) == nil {
+            return path
+        }
+        guard path.count < maxDepth else { continue }
+        for from in board.indices {
+            for to in board.indices {
+                guard let move = legalPour(tubes: board, from: from, to: to) else { continue }
+                var next = board
+                applyPour(tubes: &next, move: move)
+                guard seen.insert(next.map(\.segments)).inserted else { continue }
+                queue.append((next, path + [move]))
+            }
+        }
+    }
+    return nil
+}
+
+/// The VoiceOver label GameView builds for a tube (tubeDescription).
+private func uiTubeLabel(_ tube: TubeState, index: Int) -> String {
+    let colors = tube.segments.reversed().map { uiColorNames[$0] }.joined(separator: ", ")
+    return "Tube \(index + 1), \(tube.isEmpty ? "empty" : "top to bottom: " + colors)\(tube.isComplete ? ", complete" : "")"
+}
+
+/// Parse a tube VoiceOver label back into segments (bottom -> top).
+private func uiParseTubeLabel(_ label: String) -> TubeState {
+    if label.contains(", empty") { return TubeState(segments: []) }
+    var text = label
+    if let range = text.range(of: ", complete") { text.removeSubrange(range) }
+    guard let colon = text.range(of: "top to bottom: ") else { return TubeState(segments: []) }
+    let topToBottom = text[colon.upperBound...].split(separator: ",")
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .compactMap { uiColorNames.firstIndex(of: $0) }
+    return TubeState(segments: topToBottom.reversed())
+}
+
 final class GameFlowUITests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "app.tidyup.game")
 
@@ -42,10 +90,14 @@ final class GameFlowUITests: XCTestCase {
         magic.tap()
         ready(app.buttons["Undo"])
         capture("magic-pour-completed")
+        // Package C: Undo is stocked now — generous starter stock (10),
+        // one debit per undo, never a refund.
+        XCTAssertEqual(app.buttons["Undo"].value as? String, "10 boosters")
         app.buttons["Undo"].tap()
         ready(tube)
         XCTAssertEqual(tube.label, originalDescription)
         XCTAssertEqual(magic.value as? String, "1 boosters")
+        XCTAssertEqual(app.buttons["Undo"].value as? String, "9 boosters")
 
         let board = LevelGenerator.generate(index: 0).tubes
         let solution = try XCTUnwrap(magicPourSolution(board))
@@ -66,8 +118,10 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tube-\(first.to)"].label, savedDestination)
         XCTAssertTrue(app.buttons["Undo"].isEnabled)
         XCTAssertEqual(app.buttons["Magic Pour"].value as? String, "1 boosters")
+        XCTAssertEqual(app.buttons["Undo"].value as? String, "9 boosters")
         app.buttons["Undo"].tap()
         ready(tube)
+        XCTAssertEqual(app.buttons["Undo"].value as? String, "8 boosters")
 
         for move in solution {
             ready(app.buttons["tube-\(move.from)"])
@@ -149,6 +203,138 @@ final class GameFlowUITests: XCTestCase {
         capture("stats-page")
         app.buttons["Done"].tap()
         ready(app.buttons["level-2"])
+    }
+
+    private func stockValue(_ button: XCUIElement) -> Int {
+        Int((button.value as? String ?? "").split(separator: " ").first ?? "") ?? -1
+    }
+
+    private func bannerGoneExpectation() -> XCTNSPredicateExpectation {
+        XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: app.staticTexts["dead-end-title"])
+    }
+
+    func testYBoosterPanelDeadEndAndSymbols() throws {
+        // Runs after the journey + retention tests (alphabetical): level 1
+        // won (75 coins, level 2), Undo stock 8 after the journey's two
+        // undos. Nothing here wins a level or spends coins, so the daily
+        // test's Coins 75 expectation still holds afterward.
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "50"]
+        app.launch()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
+
+        // Dead-end witness, found at runtime from the real level boards.
+        var witness: (level: Int, path: [PourMove])?
+        for index in 28..<36 {
+            let board = LevelGenerator.generate(index: index).tubes
+            if let path = deadEndPath(from: board) { witness = (index, path); break }
+        }
+        guard let witness else { XCTFail("No dead-end witness found on levels 29-36"); return }
+        let freshBoard = LevelGenerator.generate(index: witness.level).tubes
+        let levelButton = "level-\(witness.level + 1)"
+        app.buttons["Play"].tap()
+        if !app.buttons[levelButton].isHittable { app.swipeUp() }
+        ready(app.buttons[levelButton])
+        app.buttons[levelButton].tap()
+        ready(app.buttons["tube-0"])
+
+        // Play the witness into the dead board: the banner is a real UI
+        // state, and its Undo out works (stock drops by exactly 1).
+        for move in witness.path {
+            ready(app.buttons["tube-\(move.from)"])
+            app.buttons["tube-\(move.from)"].tap()
+            app.buttons["tube-\(move.to)"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["dead-end-title"].waitForExistence(timeout: 15))
+        capture("dead-end-banner")
+        let undoBefore = stockValue(app.buttons["booster-undo"])
+        XCTAssertGreaterThan(undoBefore, 0)
+        app.buttons["dead-end-undo"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [bannerGoneExpectation()], timeout: 5), .completed)
+        XCTAssertEqual(stockValue(app.buttons["booster-undo"]), undoBefore - 1)
+
+        // Replay into the dead board, then the free Restart out works and
+        // the board comes back fresh.
+        for move in witness.path {
+            ready(app.buttons["tube-\(move.from)"])
+            app.buttons["tube-\(move.from)"].tap()
+            app.buttons["tube-\(move.to)"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["dead-end-title"].waitForExistence(timeout: 15))
+        app.buttons["dead-end-restart"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [bannerGoneExpectation()], timeout: 5), .completed)
+        ready(app.buttons["tube-0"])
+        XCTAssertEqual(app.buttons["tube-0"].label, uiTubeLabel(freshBoard[0], index: 0))
+
+        // Hint: names a real color and destination, the pour is legal on
+        // the fresh board, stock drops by exactly 1.
+        let hintBefore = stockValue(app.buttons["booster-hint"])
+        XCTAssertGreaterThan(hintBefore, 0)
+        app.buttons["booster-hint"].tap()
+        let hintText = app.staticTexts["hint-text"]
+        XCTAssertTrue(hintText.waitForExistence(timeout: 5))
+        let hint = hintText.label
+        XCTAssertTrue(hint.hasPrefix("Pour "), "hint reads: \(hint)")
+        var hintedColor: Int?
+        for (id, name) in uiColorNames.enumerated() where hint.contains(name) { hintedColor = id }
+        let tubeNumber = Int(hint.split(separator: " ").last ?? "") ?? -1
+        XCTAssertNotNil(hintedColor)
+        XCTAssertTrue((1...freshBoard.count).contains(tubeNumber))
+        let dest = tubeNumber - 1
+        let legal = freshBoard.indices.contains { from in
+            freshBoard[from].topColor == hintedColor
+                && legalPour(tubes: freshBoard, from: from, to: dest) != nil
+        }
+        XCTAssertTrue(legal, "hinted pour is legal on the fresh board: \(hint)")
+        XCTAssertEqual(stockValue(app.buttons["booster-hint"]), hintBefore - 1)
+        capture("hint-shown")
+
+        // Shuffle: the board changes, stays solvable (reconstructed from
+        // the tube VoiceOver labels), stock drops by exactly 1.
+        let labelsBefore = freshBoard.indices.map { app.buttons["tube-\($0)"].label }
+        let shuffleBefore = stockValue(app.buttons["booster-shuffle"])
+        XCTAssertGreaterThan(shuffleBefore, 0)
+        app.buttons["booster-shuffle"].tap()
+        let boardChanged = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in
+            freshBoard.indices.contains { self.app.buttons["tube-\($0)"].label != labelsBefore[$0] }
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [boardChanged], timeout: 5), .completed)
+        XCTAssertEqual(stockValue(app.buttons["booster-shuffle"]), shuffleBefore - 1)
+        let rebuilt = freshBoard.indices.map { uiParseTubeLabel(app.buttons["tube-\($0)"].label) }
+        XCTAssertNotNil(magicPourSolution(rebuilt, nodeLimit: 10_000),
+                        "shuffled board is solver-certified")
+        capture("shuffle-certified")
+
+        // Extra Bottle: a usable spare tube appears; stock drops by 1.
+        // The board is now 8 tubes of dense, colorful play — the mid-run
+        // shot for the fun check, with symbols on every segment.
+        let bottleBefore = stockValue(app.buttons["booster-extraBottle"])
+        XCTAssertGreaterThan(bottleBefore, 0)
+        app.buttons["booster-extraBottle"].tap()
+        let spare = app.buttons["tube-\(freshBoard.count)"]
+        XCTAssertTrue(spare.waitForExistence(timeout: 5))
+        XCTAssertTrue(spare.isHittable)
+        XCTAssertEqual(spare.label, "Tube \(freshBoard.count + 1), empty")
+        XCTAssertEqual(stockValue(app.buttons["booster-extraBottle"]), bottleBefore - 1)
+        capture("extra-bottle-added")
+        capture("booster-panel-midrun")
+
+        // Booster shop opens from the panel and lists real packs.
+        app.buttons["booster-shop-button"].tap()
+        XCTAssertTrue(app.staticTexts["Booster Shop"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["buy-undo-3"].exists)
+        XCTAssertTrue(app.buttons["buy-undo-10"].exists)
+        capture("booster-shop")
+        app.buttons["Done"].tap()
+        ready(app.buttons["tube-0"])
+
+        // Leaving unwon ends nothing (no streak banked) and pays nothing.
+        app.buttons["Back to levels"].tap()
+        ready(app.buttons["level-2"])
+        XCTAssertFalse(app.staticTexts["Level Complete!"].exists)
     }
 
     func testZDailyChallengeGiftAndWheel() throws {

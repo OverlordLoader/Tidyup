@@ -273,6 +273,7 @@ struct GameView: View {
                 Text("Stuck! No pour can finish this level.")
                     .font(.subheadline.bold())
                     .foregroundColor(.white)
+                    .accessibilityIdentifier("dead-end-title")
                 Spacer()
                 Button { deadEndDismissed = true } label: {
                     Image(systemName: "xmark")
