@@ -22,6 +22,9 @@ final class GameEngine: ObservableObject {
     @Published private(set) var won: Bool = false
     @Published private(set) var showWinOverlay: Bool = false
     @Published private(set) var lastStars: Int = 0
+    /// The reward paid for the most recent win, if any. The view shows it in
+    /// the win overlay and grants a level-up booster through StoreManager.
+    @Published private(set) var lastReward: WinReward?
 
     let levelIndex: Int
     let par: Int
@@ -47,14 +50,16 @@ final class GameEngine: ObservableObject {
     private var history: [TurnSnapshot] = []
     private var completedNotified: Set<Int> = []
     private let progress: ProgressStore
+    private let meta: MetaStore
 
-    init(levelIndex: Int, progress: ProgressStore = .shared) {
+    init(levelIndex: Int, progress: ProgressStore = .shared, meta: MetaStore = .shared) {
         let def = LevelGenerator.generate(index: levelIndex)
         self.levelIndex = levelIndex
         self.par = def.par
         self.tubes = def.tubes
         self.initial = def.tubes
         self.progress = progress
+        self.meta = meta
         if let saved = progress.loadRun(level: levelIndex) {
             let colors = def.tubes.flatMap(\.segments).sorted()
             func valid(_ turn: TurnSnapshot) -> Bool {
@@ -114,8 +119,7 @@ final class GameEngine: ObservableObject {
                 }
                 if isSolved(tubes) {
                     won = true
-                    lastStars = earnedStars()
-                    progress.recordWin(level: levelIndex, stars: lastStars)
+                    recordWin()
                     onEvent?(.levelWon(stars: lastStars))
                 }
                 saveRun()
@@ -174,8 +178,7 @@ final class GameEngine: ObservableObject {
         }
         if isSolved(tubes) {
             won = true
-            lastStars = earnedStars()
-            progress.recordWin(level: levelIndex, stars: lastStars)
+            recordWin()
             onEvent?(.levelWon(stars: lastStars))
         }
         saveRun()
@@ -184,6 +187,10 @@ final class GameEngine: ObservableObject {
 
     func restart() {
         guard !busy else { return }
+        // STREAK RULE (see MetaStore): restarting before winning ends the
+        // current win streak. Restart stays free — no hearts, no cost.
+        // Restarting after a win (Replay) does not touch the streak.
+        if !won { meta.endStreak() }
         tubes = initial
         moves = 0
         selected = nil
@@ -198,6 +205,24 @@ final class GameEngine: ObservableObject {
     }
 
     // MARK: - Scoring
+
+    /// Records a win once, in one place, for both win paths (tap pour and
+    /// Magic Pour). Stars go to ProgressStore; coins/XP/streak go to MetaStore.
+    private func recordWin() {
+        let isFirstWin = progress.stars(for: levelIndex) == 0
+        lastStars = earnedStars()
+        progress.recordWin(level: levelIndex, stars: lastStars)
+        lastReward = meta.recordWin(levelIndex: levelIndex, isFirstWin: isFirstWin,
+                                    stars: lastStars)
+    }
+
+    /// STREAK RULE (see MetaStore): leaving a level before winning ends the
+    /// current win streak. Leaving after a win does nothing — the streak was
+    /// already banked when the level was won.
+    func endStreakForLeaving() {
+        guard !won else { return }
+        meta.endStreak()
+    }
 
     private func earnedStars() -> Int {
         if moves <= par { return 3 }

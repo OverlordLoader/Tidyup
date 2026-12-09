@@ -160,7 +160,15 @@ final class StoreManager: ObservableObject {
     /// completion. The normal authorization path spends it only on success.
     @MainActor
     @discardableResult
-    func grantRewardedBooster() -> Bool {
+    func grantRewardedBooster() -> Bool { addBooster() }
+
+    /// Grant one booster earned by play (e.g. a level-up reward). Same
+    /// persistence as an ad reward; never a purchase.
+    @MainActor
+    @discardableResult
+    func grantEarnedBooster() -> Bool { addBooster() }
+
+    private func addBooster() -> Bool {
         var next = inventory
         next.count += 1
         do { try persistInventory(next); return true }

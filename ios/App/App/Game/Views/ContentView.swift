@@ -8,8 +8,10 @@ enum Route: Hashable {
 struct ContentView: View {
     @State private var path: [Route] = []
     @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var meta = MetaStore.shared
     @State private var showHowTo = false
     @State private var showSettings = false
+    @State private var showStats = false
     @State private var soundOn = ProgressStore.shared.soundEnabled
 
     var body: some View {
@@ -28,6 +30,7 @@ struct ContentView: View {
                         .foregroundColor(.white)
                     Text("Sort the rainbow. Clear your mind.")
                         .foregroundColor(.white.opacity(0.75))
+                    CurrencyHUD(meta: meta)
                     Spacer()
                     Button {
                         SoundManager.shared.play(.click)
@@ -49,6 +52,16 @@ struct ContentView: View {
                             showHowTo = true
                         }
                         .foregroundColor(.white.opacity(0.85))
+                        Button {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            showStats = true
+                        } label: {
+                            Image(systemName: "chart.bar.fill")
+                                .foregroundColor(.white.opacity(0.85))
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Stats")
                         Button {
                             toggleSound()
                         } label: {
@@ -76,6 +89,7 @@ struct ContentView: View {
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.6))
                     }
+                    LevelProgressView(meta: meta)
                     Spacer()
                 }
                 .frame(minHeight: max(0, geometry.size.height - 32))
@@ -97,6 +111,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showHowTo) { howToSheet }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showStats) { StatsView() }
         }
         .tint(Color(hex: 0xFFD60A))
         // The game uses dark backgrounds regardless of the device appearance.

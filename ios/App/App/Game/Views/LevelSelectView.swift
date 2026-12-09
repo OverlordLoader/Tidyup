@@ -2,7 +2,9 @@ import SwiftUI
 
 struct LevelSelectView: View {
     @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var meta = MetaStore.shared
     @State private var showSettings = false
+    @State private var showStats = false
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 5)
 
     var body: some View {
@@ -12,6 +14,7 @@ struct LevelSelectView: View {
                 .ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 20) {
+                    CurrencyHUD(meta: meta)
                     HStack(spacing: 6) {
                         Image(systemName: "star.fill").foregroundColor(.yellow)
                         Text("\(progress.totalStars) / \(LevelGenerator.totalLevels * 3)")
@@ -35,6 +38,17 @@ struct LevelSelectView: View {
                 Button {
                     SoundManager.shared.play(.click)
                     Haptics.tap()
+                    showStats = true
+                } label: {
+                    Image(systemName: "chart.bar.fill")
+                        .foregroundColor(.white.opacity(0.85))
+                }
+                .accessibilityLabel("Stats")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    SoundManager.shared.play(.click)
+                    Haptics.tap()
                     showSettings = true
                 } label: {
                     Image(systemName: "gearshape.fill")
@@ -44,6 +58,7 @@ struct LevelSelectView: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showStats) { StatsView() }
         .tint(Color(hex: 0xFFD60A))
     }
 

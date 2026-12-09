@@ -13,6 +13,9 @@ struct GameView: View {
     @State private var showMagicAdOffer = false
     @State private var showRewindAdOffer = false
     @State private var leavingLevel = false
+    /// The win reward a level-up booster was already granted for, so a
+    /// replayed win never grants twice.
+    @State private var grantedBoosterForReward: UUID?
     @ObservedObject private var store = StoreManager.shared
     @ObservedObject private var progress = ProgressStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -56,7 +59,16 @@ struct GameView: View {
                 }
             }
             .onChange(of: engine.won) { _, won in
-                if won { AdsManager.shared.recordLevelCompleted() }
+                if won {
+                    AdsManager.shared.recordLevelCompleted()
+                    // Level-up pays one Magic Pour booster, granted once per
+                    // win reward through the store's earned (never bought) path.
+                    if let reward = engine.lastReward, reward.boosterDue,
+                       grantedBoosterForReward != reward.id,
+                       store.grantEarnedBooster() {
+                        grantedBoosterForReward = reward.id
+                    }
+                }
             }
             .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
             .onChange(of: scenePhase) { _, phase in scene?.isPaused = phase != .active }
@@ -244,6 +256,28 @@ struct GameView: View {
                 }
                 Text("Moves: \(engine.moves) · Par: \(engine.par)")
                     .foregroundColor(.white.opacity(0.8))
+                if let reward = engine.lastReward {
+                    Text(reward.xp > 0
+                         ? "+\(reward.baseCoins + reward.streakBonus) coins, +\(reward.xp) XP"
+                         : "+\(reward.baseCoins + reward.streakBonus) coins")
+                        .font(.subheadline.bold())
+                        .foregroundColor(Color(hex: 0xFFD60A))
+                        .accessibilityIdentifier("win-reward")
+                    if reward.leveledUp {
+                        VStack(spacing: 4) {
+                            Text("Level Up! You reached Level \(reward.newLevel)")
+                                .font(.headline)
+                                .foregroundColor(.white)
+                                .accessibilityIdentifier("level-up-celebration")
+                            Text("Reward: +\(reward.levelUpCoins) coins, +1 Magic Pour\(reward.gems > 0 ? ", +\(reward.gems) gems" : "")")
+                                .font(.subheadline)
+                                .foregroundColor(.white.opacity(0.85))
+                        }
+                        .padding(12)
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                }
                 VStack(spacing: 12) {
                     Button("Replay") { engine.restart() }
                         .buttonStyle(WinButtonStyle())
@@ -274,6 +308,9 @@ struct GameView: View {
     }
 
     private func returnToLevels() {
+        // Leaving before winning ends the win streak (see MetaStore).
+        // Leaving after a win does nothing.
+        engine.endStreakForLeaving()
         if let onLevels { onLevels() } else { dismiss() }
     }
 

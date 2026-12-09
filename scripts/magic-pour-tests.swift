@@ -136,6 +136,69 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(recoveryKeys.contains { defaults.data(forKey: $0) == badSave }, "Invalid save bytes are preserved")
         check(progress.recoveryNotice != nil, "Recovery is explained to the player")
 
+        // Package A economy (MATCH 9 + 16): first win pays 20 coins + 5
+        // streak bonus (streak 1) + 100 XP, which levels 1 -> 2 and pays
+        // 50 coins + 1 booster. Total after one first win: 75 coins, 0 gems.
+        let meta = MetaStore(defaults: defaults)
+        let first = meta.recordWin(levelIndex: 0, isFirstWin: true, stars: 3)
+        check(first.baseCoins == 20 && first.streakBonus == 5 && first.xp == 100,
+              "First win pays 20 coins + 5 streak bonus + 100 XP")
+        check(first.leveledUp && first.newLevel == 2 && first.levelUpCoins == 50
+              && first.gems == 0 && first.boosterDue,
+              "First win levels up to 2: +50 coins, +1 booster, no gems yet")
+        check(first.coins == 75 && meta.coins == 75 && meta.gems == 0
+              && meta.playerLevel == 2 && meta.currentWinStreak == 1
+              && meta.bestWinStreak == 1 && meta.dailyStreak == 1,
+              "Meta balances after first win")
+        check(meta.xpIntoLevel == 0 && meta.xpNeededForNextLevel == 200,
+              "Level 2 needs 200 XP to reach level 3")
+        let replay = meta.recordWin(levelIndex: 0, isFirstWin: false, stars: 2)
+        check(replay.baseCoins == 5 && replay.streakBonus == 10 && replay.xp == 0
+              && !replay.leveledUp && !replay.boosterDue,
+              "Replay win pays 5 coins + 10 streak bonus, no XP, no level-up")
+        check(meta.coins == 90 && meta.currentWinStreak == 2, "Replay banks streak 2")
+        meta.endStreak()
+        check(meta.currentWinStreak == 0 && meta.bestWinStreak == 2,
+              "Ending the streak keeps the best streak")
+        check(!meta.spendCoins(100, sink: .boosterPack) && meta.coins == 90,
+              "Cannot spend more coins than owned")
+        check(meta.spendCoins(50, sink: .boosterPack) && meta.coins == 40,
+              "Affordable coin spend debits the balance")
+        check(!meta.spendGems(1, sink: .bottleStyle) && meta.gems == 0,
+              "Cannot spend gems that were never earned")
+        // Ten first wins total 1000 XP: level 5, reached on the 10th win,
+        // which is a 5th-level level-up and pays 5 gems.
+        let gemSuite = "tidyup.tests.gems.\(UUID().uuidString)"
+        let gemDefaults = UserDefaults(suiteName: gemSuite)!
+        defer { gemDefaults.removePersistentDomain(forName: gemSuite) }
+        let gemMeta = MetaStore(defaults: gemDefaults)
+        var tenth: WinReward?
+        for i in 0..<10 { tenth = gemMeta.recordWin(levelIndex: i, isFirstWin: true, stars: 3) }
+        check(gemMeta.playerLevel == 5 && gemMeta.totalXP == 1000, "Ten first wins reach level 5")
+        check(tenth?.leveledUp == true && tenth?.newLevel == 5 && tenth?.gems == 5
+              && gemMeta.gems == 5, "Level 5 level-up pays 5 gems")
+        check(MetaStore.xpForFirstWin(isBoss: true) == 200
+              && MetaStore.xpForFirstWin(isHard: true) == 150,
+              "Hard/boss XP table is ready for Package D")
+        // A win through the real engine records the same reward. Use an
+        // isolated progress store so level 0 is genuinely a first win.
+        let engineSuite = "tidyup.tests.engine.\(UUID().uuidString)"
+        let engineDefaults = UserDefaults(suiteName: engineSuite)!
+        defer { engineDefaults.removePersistentDomain(forName: engineSuite) }
+        let engineProgress = ProgressStore(defaults: engineDefaults)
+        let engineMeta = MetaStore(defaults: engineDefaults)
+        let winning = GameEngine(levelIndex: 0, progress: engineProgress, meta: engineMeta)
+        guard let witness = magicPourSolution(LevelGenerator.generate(index: 0).tubes)
+        else { preconditionFailure("Level 0 must have a certified solution") }
+        for move in witness {
+            winning.tapTube(move.from)
+            winning.tapTube(move.to)
+            winning.setBusy(false)
+        }
+        check(winning.won && winning.lastReward != nil, "Engine win produces a reward")
+        check(winning.lastReward?.xp == 100 && winning.lastReward?.coins == 75,
+              "Engine first win pays 100 XP and 75 coins (20 + 5 streak + 50 level-up)")
+
         let store = StoreManager(defaults: defaults, listenForTransactions: false, inventoryFile: ledgerFile)
         try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
         try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)

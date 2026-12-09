@@ -27,6 +27,9 @@ SWIFT_SOURCES = [
     "Game/Views/BoardScene.swift",
     "Game/Views/TubeNode.swift",
     "Game/Views/SettingsView.swift",
+    "Game/MetaStore.swift",
+    "Game/Views/CurrencyHUD.swift",
+    "Game/Views/StatsView.swift",
 ]
 RESOURCE_FILES = [
     ("Assets.xcassets", "wrapper.assetcatalog"),

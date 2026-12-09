@@ -1,0 +1,59 @@
+import SwiftUI
+
+/// Coins + gems pill in the deep-plum/candy style. Shown on the home screen
+/// and the level-select screen. Balances are live from MetaStore.
+struct CurrencyHUD: View {
+    @ObservedObject var meta: MetaStore
+
+    var body: some View {
+        HStack(spacing: 12) {
+            chip(icon: "circle.fill", color: .yellow,
+                 label: "Coins", value: meta.coins, id: "coins-balance")
+            chip(icon: "diamond.fill", color: Color(hex: 0x7DD3FC),
+                 label: "Gems", value: meta.gems, id: "gems-balance")
+        }
+    }
+
+    private func chip(icon: String, color: Color, label: String, value: Int, id: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .foregroundColor(color)
+                .font(.caption)
+            Text("\(label) \(value)")
+                .font(.subheadline.bold())
+                .foregroundColor(.white)
+                .accessibilityIdentifier(id)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(0.12))
+        .clipShape(Capsule())
+    }
+}
+
+/// Player level + XP progress toward the next level.
+struct LevelProgressView: View {
+    @ObservedObject var meta: MetaStore
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "flask.fill")
+                    .foregroundColor(Color(hex: 0xFF8A00))
+                    .font(.caption)
+                Text("Level \(meta.playerLevel)")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                    .accessibilityIdentifier("player-level")
+                Spacer()
+                Text("\(meta.xpIntoLevel) / \(meta.xpNeededForNextLevel) XP to Level \(meta.playerLevel + 1)")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+            ProgressView(value: Double(meta.xpIntoLevel),
+                         total: Double(meta.xpNeededForNextLevel))
+                .tint(Color(hex: 0xFFD60A))
+        }
+        .padding(.horizontal, 40)
+    }
+}
