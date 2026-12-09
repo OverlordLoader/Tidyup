@@ -164,11 +164,13 @@ final class GameFlowUITests: XCTestCase {
         // twice despite the content-width cap, so print the frames and
         // find what is actually 302 wide before changing layout again.
         print("PANEL-DIAG app=\(app.frame) panel=\(panel.frame) tube0=\(app.buttons["tube-0"].frame) coins=\(app.staticTexts["coins-balance"].frame) nextUnlock=\(app.staticTexts["next-unlock"].frame) undo=\(app.buttons["booster-undo"].frame) quest=\(app.staticTexts["quest-slot-empty"].frame)")
-        // The panel reads 302 wide but its content ends at ~806: find any
-        // descendant reaching past the content's right edge (x > 812).
-        // If none prints, the VStack itself is 302 and the fix is structural.
-        for el in app.descendants(matching: .any).allElementsBoundByIndex where el.frame.maxX > 812 && el.frame.minY >= 52 {
-            print("PANEL-OVERFLOW id=\(el.identifier) frame=\(el.frame)")
+        // The panel reads 302 wide but its content ends at ~806: list
+        // the panel's OWN descendants reaching past the content's right
+        // edge (x > 812). If one reaches 874, the 302 is the union of
+        // the descendants (the VStack itself may be 240); if none does,
+        // the VStack itself is 302.
+        for el in panel.descendants(matching: .any).allElementsBoundByIndex where el.frame.maxX > 812 {
+            print("PANEL-CHILD-OVERFLOW id=\(el.identifier) frame=\(el.frame)")
         }
         let panelRatio = panel.frame.width / app.frame.width
         XCTAssertGreaterThanOrEqual(panelRatio, 0.24)
