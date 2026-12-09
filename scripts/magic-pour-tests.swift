@@ -8,6 +8,40 @@ func check(_ value: @autoclosure () -> Bool, _ message: String) {
     precondition(value(), message)
 }
 
+/// Find a short legal pour sequence from a level board to a board with no
+/// solution within the engine's dead-end budget — and rescuable by one
+/// extra empty tube. BFS over distinct boards; the search is the test's
+/// own witness hunt, not production logic. Capped so a board that never
+/// dead-ends cannot hang the suite.
+func deadEndWitness(from start: [TubeState], maxDepth: Int = 6) -> (path: [PourMove], board: [TubeState])? {
+    var seen: Set<[[Int]]> = [start.map(\.segments)]
+    var queue: [(board: [TubeState], path: [PourMove])] = [(start, [])]
+    var head = 0
+    while head < queue.count, queue.count < 20_000 {
+        let (board, path) = queue[head]; head += 1
+        if !path.isEmpty,
+           magicPourSolution(board, nodeLimit: GameEngine.deadEndNodeLimit) == nil {
+            var rescued = board
+            rescued.append(TubeState(segments: []))
+            if magicPourSolution(rescued, nodeLimit: GameEngine.deadEndNodeLimit) != nil {
+                return (path, board)
+            }
+        }
+        guard path.count < maxDepth else { continue }
+        for from in board.indices {
+            for to in board.indices {
+                guard let move = legalPour(tubes: board, from: from, to: to) else { continue }
+                var next = board
+                applyPour(tubes: &next, move: move)
+                let key = next.map(\.segments)
+                guard seen.insert(key).inserted else { continue }
+                queue.append((next, path + [move]))
+            }
+        }
+    }
+    return nil
+}
+
 // Only audio/haptics are isolated. Rules, engine, local progress and verified
 // transaction delivery compile from production. No real StoreKit purchase or
 // Google ad is performed; those remain sandbox/device acceptance requirements.
@@ -199,6 +233,287 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(winning.lastReward?.xp == 100 && winning.lastReward?.coins == 75,
               "Engine first win pays 100 XP and 75 coins (20 + 5 streak + 50 level-up)")
 
+        // Package C (MATCH 7, 8, 20; verify MATCH 2).
+
+        // MATCH 20: 10 colors, 10 distinct names, 10 distinct symbols.
+        check(ColorCatalog.names.count == 10 && Set(ColorCatalog.names).count == 10,
+              "10 distinct color names")
+        check(ColorSymbol.allCases.count == 10, "10 color symbols")
+        check(Set((0..<10).map(ColorCatalog.symbol(for:))).count == 10,
+              "Each color maps to a distinct symbol")
+        check((0..<10).map(ColorCatalog.name(for:)) == ["Cherry", "Tangerine", "Lemon", "Lime", "Mint",
+                                                        "Sky", "Blueberry", "Grape", "Bubblegum", "Lagoon"],
+              "Color names are the shipped ten")
+
+        // MATCH 2 (VERIFY, do not rebuild): star thresholds vs solver par.
+        check(starsForMoves(10, par: 10) == 3 && starsForMoves(11, par: 10) == 2
+              && starsForMoves(16, par: 10) == 2 && starsForMoves(17, par: 10) == 1,
+              "Par 10: 3 at par, 2 up to 1.6x par, 1 beyond")
+        check(starsForMoves(5, par: 5) == 3 && starsForMoves(8, par: 5) == 2
+              && starsForMoves(9, par: 5) == 1, "Par 5: 3/2/1 thresholds")
+        check(starsForMoves(0, par: 12) == 3, "Fewer moves than par still earns 3 stars")
+        let starSuite = "tidyup.tests.stars.\(UUID().uuidString)"
+        let starDefaults = UserDefaults(suiteName: starSuite)!
+        defer { starDefaults.removePersistentDomain(forName: starSuite) }
+        let starProgress = ProgressStore(defaults: starDefaults)
+        starProgress.recordWin(level: 0, stars: 3)
+        starProgress.recordWin(level: 1, stars: 2)
+        check(starProgress.totalStars == 5 && starProgress.stars(for: 0) == 3
+              && starProgress.stars(for: 1) == 2, "Level map total stars sum per-level stars")
+        starProgress.recordWin(level: 1, stars: 1)
+        check(starProgress.totalStars == 5, "A worse replay never lowers the map total")
+        starProgress.recordWin(level: 1, stars: 3)
+        check(starProgress.totalStars == 6, "A better replay raises the map total")
+
+        // MATCH 7 pricing table (re-derived here, not trusted from a comment).
+        check(BoosterKind.undo.starterStock == 10 && BoosterKind.hint.starterStock == 5
+              && BoosterKind.shuffle.starterStock == 3 && BoosterKind.extraBottle.starterStock == 3
+              && BoosterKind.magicPour.starterStock == 2,
+              "Starter stock: Undo 10, Hint 5, Shuffle 3, Extra Bottle 3, Magic Pour 2")
+        check(BoosterKind.pack3Count == 3 && BoosterKind.pack3Price == 60
+              && BoosterKind.pack10Count == 10 && BoosterKind.pack10Price == 150,
+              "Coin packs: 3 for 60, 10 for 150")
+        check(MetaStore.spareHolderRescueCoins == 40, "Spare-holder rescue costs 40 coins")
+
+        // MATCH 7: Undo is stocked. The engine authorizes the spend only
+        // when an undo will actually happen; at zero stock it refuses and
+        // the board is untouched.
+        let pkgSuite = "tidyup.tests.packagec.\(UUID().uuidString)"
+        let pkgDefaults = UserDefaults(suiteName: pkgSuite)!
+        defer { pkgDefaults.removePersistentDomain(forName: pkgSuite) }
+        let pkgProgress = ProgressStore(defaults: pkgDefaults)
+        let pkgMeta = MetaStore(defaults: pkgDefaults)
+        let pkgEngine = GameEngine(levelIndex: 0, progress: pkgProgress, meta: pkgMeta)
+        let pkgBefore = pkgEngine.tubes
+        var undoStock = 1
+        var undoCharges = 0
+        func undoCharge() -> Bool {
+            undoCharges += 1
+            guard undoStock > 0 else { return false }
+            undoStock -= 1
+            return true
+        }
+        pkgEngine.undo(count: 1, authorize: undoCharge)
+        check(undoCharges == 0, "Undo with no history never authorizes a spend")
+        guard let firstMove = magicPourSolution(pkgBefore)?.first else {
+            preconditionFailure("Level 0 must have a certified solution")
+        }
+        pkgEngine.tapTube(firstMove.from)
+        pkgEngine.tapTube(firstMove.to)
+        pkgEngine.setBusy(false)
+        check(pkgEngine.moves == 1, "One pour made")
+        pkgEngine.undo(count: 1, authorize: undoCharge)
+        check(undoCharges == 1 && undoStock == 0 && pkgEngine.tubes == pkgBefore
+              && pkgEngine.moves == 0, "One Undo debit restores the exact board")
+        pkgEngine.tapTube(firstMove.from)
+        pkgEngine.tapTube(firstMove.to)
+        pkgEngine.setBusy(false)
+        pkgEngine.undo(count: 1, authorize: undoCharge)
+        check(undoCharges == 2 && undoStock == 0 && pkgEngine.moves == 1
+              && pkgEngine.tubes != pkgBefore, "Undo at zero stock refuses and leaves the board alone")
+
+        // MATCH 7: Hint names a real color and destination, and the
+        // suggested pour is legal. No charge when there is nothing to suggest.
+        var hintStock = 2
+        var hintCharges = 0
+        func hintCharge() -> Bool {
+            hintCharges += 1
+            guard hintStock > 0 else { return false }
+            hintStock -= 1
+            return true
+        }
+        pkgEngine.restart()
+        guard let suggestion = pkgEngine.hintSuggestion(),
+              let hinted = suggestion.move else {
+            preconditionFailure("Level 0 must have a hint")
+        }
+        check(suggestion.undoSteps == 0, "A solvable board hints forward, never backwards")
+        check(legalPour(tubes: pkgEngine.tubes, from: hinted.from, to: hinted.to) == hinted,
+              "The hinted pour is legal")
+        check(suggestion.text == "Pour \(ColorCatalog.name(for: hinted.color)) onto tube \(hinted.to + 1)",
+              "Hint names the color and the destination")
+        check(pkgEngine.useHint(authorize: hintCharge), "Hint spends from stock")
+        check(hintCharges == 1 && hintStock == 1 && pkgEngine.hintsUsed == 1,
+              "Exactly one hint debit")
+        check(pkgEngine.hintMove == hinted && pkgEngine.hintText == suggestion.text,
+              "Hint state is set for the view and the scene glow")
+        pkgEngine.clearHint()
+        check(pkgEngine.hintMove == nil && pkgEngine.hintText == nil, "Dismissing the hint clears it")
+        guard let solution0 = magicPourSolution(pkgEngine.tubes) else {
+            preconditionFailure("Level 0 must have a certified solution")
+        }
+        for move in solution0 {
+            pkgEngine.tapTube(move.from)
+            pkgEngine.tapTube(move.to)
+            pkgEngine.setBusy(false)
+        }
+        check(pkgEngine.won, "Level 0 wins through the hint engine")
+        check(!pkgEngine.useHint(authorize: hintCharge) && hintCharges == 1,
+              "A solved board has no hint and spends nothing")
+
+        // MATCH 7: Shuffle re-mixes into a still-solvable order, certified
+        // before applying; it is never a move and never charged twice.
+        pkgEngine.restart()
+        let shuffleBefore = pkgEngine.tubes
+        guard let shuffleFirst = magicPourSolution(shuffleBefore)?.first else {
+            preconditionFailure("Level 0 must have a certified solution")
+        }
+        pkgEngine.tapTube(shuffleFirst.from)
+        pkgEngine.tapTube(shuffleFirst.to)
+        pkgEngine.setBusy(false)
+        var shuffleStock = 1
+        var shuffleCharges = 0
+        func shuffleCharge() -> Bool {
+            shuffleCharges += 1
+            guard shuffleStock > 0 else { return false }
+            shuffleStock -= 1
+            return true
+        }
+        check(pkgEngine.shuffle(authorize: shuffleCharge), "Shuffle applies after a pour")
+        check(shuffleCharges == 1 && shuffleStock == 0, "Exactly one shuffle debit")
+        check(pkgEngine.tubes != shuffleBefore, "Shuffle changes the board")
+        check(histogram(pkgEngine.tubes) == histogram(shuffleBefore), "Shuffle conserves every color")
+        check(pkgEngine.moves == 1, "Shuffle is never a move")
+        check(magicPourSolution(pkgEngine.tubes, nodeLimit: GameEngine.deadEndNodeLimit) != nil,
+              "Shuffled board is solver-certified")
+        pkgEngine.undo()
+        check(pkgEngine.tubes == shuffleBefore && pkgEngine.moves == 0,
+              "Undo restores the pre-shuffle board")
+        check(shuffleStock == 0, "Undo never refunds a spent shuffle")
+        guard let shuffleSolution = magicPourSolution(pkgEngine.tubes) else {
+            preconditionFailure("Level 0 must have a certified solution")
+        }
+        for move in shuffleSolution {
+            pkgEngine.tapTube(move.from)
+            pkgEngine.tapTube(move.to)
+            pkgEngine.setBusy(false)
+        }
+        check(pkgEngine.won && !pkgEngine.shuffle(authorize: shuffleCharge)
+              && shuffleCharges == 1, "A solved board cannot be shuffled or charged")
+
+        // MATCH 7: Extra Bottle adds a usable spare holder for the rest of
+        // the level. It survives undo, vanishes on restart, and persists
+        // across a relaunch.
+        pkgEngine.restart()
+        let bottleBefore = pkgEngine.tubes
+        var bottleStock = 1
+        var bottleCharges = 0
+        func bottleCharge() -> Bool {
+            bottleCharges += 1
+            guard bottleStock > 0 else { return false }
+            bottleStock -= 1
+            return true
+        }
+        check(pkgEngine.addExtraBottle(authorize: bottleCharge), "Extra Bottle adds a tube")
+        check(bottleCharges == 1 && bottleStock == 0, "Exactly one bottle debit")
+        check(pkgEngine.tubes.count == bottleBefore.count + 1
+              && pkgEngine.tubes.last?.isEmpty == true, "The spare tube is an empty holder")
+        check(pkgEngine.extraBottleActive, "Bottle active for the rest of the level")
+        check(!pkgEngine.addExtraBottle(authorize: bottleCharge) && bottleCharges == 1,
+              "Only one spare holder per level, never charged twice")
+        let resumedBottle = GameEngine(levelIndex: 0, progress: pkgProgress, meta: pkgMeta)
+        check(resumedBottle.tubes == pkgEngine.tubes && resumedBottle.extraBottleActive,
+              "Relaunch restores the spare holder")
+        guard let bottleMove = magicPourSolution(pkgEngine.tubes)?.first else {
+            preconditionFailure("Level 0 with a spare tube must have a solution")
+        }
+        pkgEngine.tapTube(bottleMove.from)
+        pkgEngine.tapTube(bottleMove.to)
+        pkgEngine.setBusy(false)
+        pkgEngine.undo()
+        check(pkgEngine.tubes.count == bottleBefore.count + 1 && pkgEngine.extraBottleActive,
+              "Undo never removes the spare holder")
+        pkgEngine.restart()
+        check(pkgEngine.tubes == bottleBefore && !pkgEngine.extraBottleActive
+              && pkgEngine.moves == 0, "Restart clears the spare holder")
+
+        // MATCH 8: dead-end detection on a real level board, found by the
+        // test's own witness hunt (BFS over legal pours, same 10k-node
+        // rule as the engine). The banner state is engine.deadEnd; the
+        // outs are Undo and Extra Bottle.
+        var deadEngine: GameEngine?
+        var deadPath: [PourMove] = []
+        for index in 28..<36 {
+            let board = LevelGenerator.generate(index: index).tubes
+            guard let found = deadEndWitness(from: board) else { continue }
+            deadEngine = GameEngine(levelIndex: index, progress: pkgProgress, meta: pkgMeta)
+            deadPath = found.path
+            break
+        }
+        guard let deadEngine else { preconditionFailure("No dead-end witness found on levels 29-36") }
+        check(!deadEngine.deadEnd, "A fresh level board is never dead")
+        for move in deadPath {
+            deadEngine.tapTube(move.from)
+            deadEngine.tapTube(move.to)
+            deadEngine.setBusy(false)
+        }
+        check(deadEngine.deadEnd, "The witness board is dead the moment no solution exists")
+        guard let backHint = deadEngine.hintSuggestion() else {
+            preconditionFailure("A dead board must hint backwards")
+        }
+        check(backHint.move == nil && backHint.undoSteps >= 1,
+              "Hint points backwards on a dead board")
+        check(backHint.text == "Undo \(backHint.undoSteps) move\(backHint.undoSteps == 1 ? "" : "s") to get unstuck",
+              "Hint names the undo distance")
+        deadEngine.undo(count: backHint.undoSteps)
+        check(!deadEngine.deadEnd, "Undoing out of a dead board clears the banner state")
+        deadEngine.restart()
+        for move in deadPath {
+            deadEngine.tapTube(move.from)
+            deadEngine.tapTube(move.to)
+            deadEngine.setBusy(false)
+        }
+        check(deadEngine.deadEnd, "Replay reaches the dead board again")
+        let deadTubeCount = LevelGenerator.generate(index: deadEngine.levelIndex).tubes.count
+        check(deadEngine.addExtraBottle(), "A spare holder rescues the dead board")
+        check(!deadEngine.deadEnd, "The spare holder clears the banner state")
+        check(deadEngine.tubes.count == deadTubeCount + 1, "Rescue adds exactly one tube")
+
+        // MATCH 7: one atomic ledger for all five kinds.
+        let boosterSuite = "tidyup.tests.boosters.\(UUID().uuidString)"
+        let boosterDefaults = UserDefaults(suiteName: boosterSuite)!
+        defer { boosterDefaults.removePersistentDomain(forName: boosterSuite) }
+        let boosterFile = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".ai/tmp/magic-pour/\(boosterSuite).json")
+        defer { try? FileManager.default.removeItem(at: boosterFile) }
+        let boosterStore = StoreManager(defaults: boosterDefaults, listenForTransactions: false, inventoryFile: boosterFile)
+        check(boosterStore.count(for: .undo) == 0 && boosterStore.count(for: .hint) == 0
+              && boosterStore.count(for: .shuffle) == 0 && boosterStore.count(for: .extraBottle) == 0
+              && boosterStore.magicPourCount == 0,
+              "A fresh store starts empty (starter stock is granted by the app, not the store)")
+        check(boosterStore.grantBooster(.undo, count: 3) && boosterStore.undoCount == 3,
+              "Granting 3 Undos stocks 3")
+        check(boosterStore.consumeBooster(.undo) && boosterStore.undoCount == 2,
+              "Consuming one Undo debits one")
+        check(!boosterStore.consumeBooster(.hint), "Cannot consume a Hint that was never granted")
+        let relaunchedBooster = StoreManager(defaults: boosterDefaults, listenForTransactions: false, inventoryFile: boosterFile)
+        check(relaunchedBooster.undoCount == 2, "Booster stock persists across relaunch")
+        check(relaunchedBooster.grantBooster(.shuffle, count: 10) && relaunchedBooster.shuffleCount == 10,
+              "Granting a 10-pack stocks 10")
+        // Coin packs: spend 60 earned coins for 3 of a kind, 150 for 10.
+        let packMeta = MetaStore(defaults: boosterDefaults)
+        packMeta.earnCoins(100, source: .win)
+        check(packMeta.spendCoins(BoosterKind.pack3Price, sink: .boosterPack)
+              && relaunchedBooster.grantBooster(.hint, count: BoosterKind.pack3Count),
+              "3-pack for 60 coins")
+        check(packMeta.coins == 40 && relaunchedBooster.hintCount == 3,
+              "3-pack debits 60 coins and stocks 3 Hints")
+        check(!packMeta.spendCoins(BoosterKind.pack10Price, sink: .boosterPack)
+              && packMeta.coins == 40 && relaunchedBooster.hintCount == 3,
+              "A 10-pack for 150 coins is refused at 40 coins")
+        // Starter stock: granted once, idempotent, generous on Undo.
+        relaunchedBooster.grantStarterStockIfNeeded()
+        check(relaunchedBooster.undoCount == 10 && relaunchedBooster.hintCount == 5
+              && relaunchedBooster.shuffleCount == 10 && relaunchedBooster.extraBottleCount == 3
+              && relaunchedBooster.magicPourCount == 2,
+              "Starter grant tops every kind up to its starter stock")
+        relaunchedBooster.grantStarterStockIfNeeded()
+        check(relaunchedBooster.undoCount == 10 && relaunchedBooster.hintCount == 5
+              && relaunchedBooster.shuffleCount == 10 && relaunchedBooster.extraBottleCount == 3
+              && relaunchedBooster.magicPourCount == 2, "Starter grant is idempotent")
+        try Data("invalid".utf8).write(to: boosterFile, options: .atomic)
+        let corruptBooster = StoreManager(defaults: boosterDefaults, listenForTransactions: false, inventoryFile: boosterFile)
+        check(!corruptBooster.consumeBooster(.undo), "Corrupt ledger cannot spend a new kind either")
+
         let store = StoreManager(defaults: defaults, listenForTransactions: false, inventoryFile: ledgerFile)
         try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
         try store.applyVerifiedTransaction(id: 1, productID: StoreManager.magicPourPackID, revoked: false)
@@ -251,5 +566,6 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(!corruptStore.consumeBooster(), "Corrupt ledger cannot spend")
         print("PASS: rules + engine + undo/debit; certified \(certified) generated boards; \(unavailable) bounded no-ops; \(Date().timeIntervalSince(started)) seconds")
         print("PASS: persisted runs, replay/restart/win, narrow/wide layouts, idempotent transactions, refunds and earned rewards")
+        print("PASS: Package C — stocked boosters (Undo/Hint/Shuffle/Extra Bottle/Magic Pour), solver hint + certified shuffle, dead-end banner state + outs, 10 distinct color symbols, star thresholds + map totals")
     }
 }
