@@ -345,6 +345,7 @@ struct CabinetShelf: View {
             .frame(width: compartmentWidth / 2, height: compartmentHeight)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("cabinet-door")
         .accessibilityLabel(doorsOpen ? "Close cabinet doors" : "Open cabinet doors")
     }
 }

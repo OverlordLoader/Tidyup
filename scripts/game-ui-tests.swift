@@ -685,7 +685,8 @@ final class GameFlowUITests: XCTestCase {
         // the Daily/Gift cards. With the doors open, both must clear it.
         let sideboard = container("home-sideboard")
         XCTAssertTrue(sideboard.waitForExistence(timeout: 10))
-        for door in app.buttons["Close cabinet doors"].allElementsBoundByIndex {
+        for door in app.buttons.matching(identifier: "cabinet-door")
+            .allElementsBoundByIndex {
             XCTAssertLessThanOrEqual(door.frame.maxX, sideboard.frame.minX)
             XCTAssertGreaterThanOrEqual(door.frame.minX, 0)
         }
