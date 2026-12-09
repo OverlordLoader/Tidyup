@@ -23,6 +23,11 @@ final class GameFlowUITests: XCTestCase {
 
     func testPlayMagicUndoRelaunchWinNextAndLevels() throws {
         ready(app.buttons["Play"])
+        // Package A: fresh home HUD shows the starting economy and level.
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
+        XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
+        capture("home-hud")
         app.buttons["Play"].tap()
         ready(app.buttons["level-1"])
         app.buttons["level-1"].tap()
@@ -70,12 +75,22 @@ final class GameFlowUITests: XCTestCase {
             app.buttons["tube-\(move.to)"].tap()
         }
         ready(app.buttons["Next"])
+        // Package A: first win pays 20 coins + 5 streak bonus, +100 XP,
+        // which levels 1 -> 2 and pays 50 coins + 1 booster (75 total).
+        XCTAssertEqual(app.staticTexts["win-reward"].label, "+25 coins, +100 XP")
+        XCTAssertTrue(app.staticTexts["level-up-celebration"].exists)
+        capture("level-up")
         capture("level-1-win")
         app.buttons["Next"].tap()
         ready(app.buttons["tube-0"])
         XCTAssertTrue(app.staticTexts["Level 2"].exists)
         app.buttons["Back to levels"].tap()
         ready(app.buttons["level-2"])
+        // Leaving level 2 unwon ends the current streak (best kept), but
+        // the 75 earned coins stay on the levels HUD.
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
+        XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
+        capture("levels-hud")
         XCTAssertFalse(app.staticTexts["Level Complete!"].exists)
         capture("levels-after-next")
         app.buttons["Settings"].tap()
@@ -103,6 +118,37 @@ final class GameFlowUITests: XCTestCase {
         icon.name = "installed-icon-home-screen"
         icon.lifetime = .keepAlways
         add(icon)
+    }
+
+    func testRetentionEconomyAndStats() throws {
+        // Runs after the journey test in the same simulator: level 1 cleared
+        // (first win: 20 coins + 5 streak bonus + 50 level-up coins = 75),
+        // player level 2, streak ended by leaving level 2 unwon (best kept).
+        app.terminate()
+        app.launch()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
+        XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 2")
+        app.buttons["Play"].tap()
+        ready(app.buttons["level-2"])
+        let starsText = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS '/ 150'")).firstMatch.label
+        let totalStars = Int(starsText.split(separator: " ").first ?? "") ?? -1
+        XCTAssertGreaterThanOrEqual(totalStars, 1)
+        app.buttons["Stats"].tap()
+        ready(app.buttons["Done"])
+        XCTAssertEqual(app.staticTexts["stat-levels-cleared"].label, "1")
+        XCTAssertEqual(app.staticTexts["stat-total-stars"].label, "\(totalStars)")
+        XCTAssertEqual(app.staticTexts["stat-current-streak"].label, "0")
+        XCTAssertEqual(app.staticTexts["stat-best-streak"].label, "1")
+        XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
+        XCTAssertEqual(app.staticTexts["stat-chests-opened"].label, "0")
+        XCTAssertEqual(app.staticTexts["stat-player-level"].label, "Level 2")
+        XCTAssertTrue(app.staticTexts["stat-perfect-levels"].exists)
+        capture("stats-page")
+        app.buttons["Done"].tap()
+        ready(app.buttons["level-2"])
     }
 
     func testFinalLevelLayoutAndTouchTargets() throws {
