@@ -119,7 +119,20 @@ struct BoardLayout {
         let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
             / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
         let scale = min(1, horizontal, vertical)
-        let width = 68 * scale
+        // Landscape only (playRect != nil): whole-point tube widths
+        // floored at 45pt. The tube button frame is max(44, width), but
+        // XCTest derives the reported width from the frame edges in
+        // floating point and can read a true 44.0 back as
+        // 43.999999999999986 — a floor of exactly 44 would fail the same
+        // way, so the floor carries a full point of margin. Applied
+        // here, before gapX/positions, so the grid stays consistent.
+        // Portrait (nil play rect) is byte-identical: 68 * scale.
+        let width: CGFloat
+        if playRect == nil {
+            width = 68 * scale
+        } else {
+            width = max(45, ceil(68 * scale))
+        }
         let segmentHeight = 46 * scale
         self.width = width
         self.segmentHeight = segmentHeight

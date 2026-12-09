@@ -21,7 +21,7 @@ struct GameSidePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     if engine.deadEnd && !deadEndDismissed {
                         deadEndCard
                     }
@@ -33,7 +33,7 @@ struct GameSidePanel: View {
                     boosterGrid
                     questSlot
                 }
-                .padding(8)
+                .padding(6)
             }
         }
         .background(Color(hex: 0x241640))
@@ -59,7 +59,7 @@ struct GameSidePanel: View {
                     .accessibilityIdentifier("stars-balance")
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
             .background(Color.white.opacity(0.12))
             .clipShape(Capsule())
         }
@@ -70,7 +70,7 @@ struct GameSidePanel: View {
     /// instead of three. All values are real MetaStore data: a level-up
     /// pays coins + one Magic Pour, +5 gems every 5th level.
     private var progressCard: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Image(systemName: "flask.fill")
                     .foregroundColor(Color(hex: 0xFF8A00))
@@ -102,9 +102,11 @@ struct GameSidePanel: View {
             Text(nextUnlockText)
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.85))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("next-unlock")
         }
-        .padding(8)
+        .padding(6)
         .background(Color.white.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -121,8 +123,8 @@ struct GameSidePanel: View {
     // MARK: - Boosters
 
     private var boosterGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
-                  spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3),
+                  spacing: 6) {
             ForEach(BoosterKind.allCases, id: \.self) { kind in
                 panelBoosterButton(kind: kind)
             }
@@ -158,7 +160,7 @@ struct GameSidePanel: View {
                         .lineLimit(1)
                 }
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .opacity(disabled ? 0.45 : 1)
@@ -186,7 +188,7 @@ struct GameSidePanel: View {
                 Text("Shop").font(.caption2.bold())
             }
             .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(Color(hex: 0xFF8A00).opacity(0.85))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
@@ -198,6 +200,9 @@ struct GameSidePanel: View {
 
     /// Clearly-marked empty quest-progress slot. No fake quest data, no
     /// fake progress — Package F builds the real quest board here.
+    /// No container-level accessibility identifier/element: a container
+    /// identifier swallows its children's identifiers (the dead-end
+    /// banner proved it), so the slot exposes only `quest-slot-empty`.
     private var questSlot: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -211,18 +216,17 @@ struct GameSidePanel: View {
             Text("No quests yet — new recipes are on the way.")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.7))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("quest-slot-empty")
         }
-        .padding(8)
+        .padding(6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(
             RoundedRectangle(cornerRadius: 14)
                 .stroke(Color.white.opacity(0.25),
                         style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
         )
-        .accessibilityIdentifier("quest-slot")
-        .accessibilityLabel("Recipe Quests, no quests yet")
-        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Hint card
@@ -256,6 +260,12 @@ struct GameSidePanel: View {
     /// with the three real outs — spare holder (stock, else coins), Undo,
     /// or a free Restart. Dismissible until the board changes again.
     /// It never covers the board: it is panel content, not an overlay.
+    /// No container-level accessibility identifier or element: with
+    /// `.accessibilityIdentifier` + `.accessibilityElement(children:
+    /// .contain)` on the container, the title, subtitle, and all three
+    /// outs surfaced under the container's identifier and
+    /// `dead-end-title` / `dead-end-undo` etc. were unaddressable. A
+    /// plain VStack leaves each child exposed under its own identifier.
     private var deadEndCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -324,8 +334,6 @@ struct GameSidePanel: View {
         .padding(12)
         .background(Color(hex: 0xB45309))
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityIdentifier("dead-end-banner")
-        .accessibilityElement(children: .contain)
     }
 
     private var deadEndBottleLabel: String {

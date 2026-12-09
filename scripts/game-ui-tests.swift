@@ -137,11 +137,13 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["booster-magicPour"].value as? String, "2 boosters")
 
         // The quest slot is a clearly-marked empty container — no fake
-        // quest data — and it is on screen, not scrolled away.
-        let questSlot = container("quest-slot")
+        // quest data — and it is on screen, not scrolled away. The slot
+        // VStack carries no container identifier (one would swallow the
+        // child's), so the empty text itself is the hook.
+        let questSlot = app.staticTexts["quest-slot-empty"]
         XCTAssertTrue(questSlot.exists)
         XCTAssertTrue(questSlot.isHittable)
-        XCTAssertEqual(app.staticTexts["quest-slot-empty"].label,
+        XCTAssertEqual(questSlot.label,
                        "No quests yet — new recipes are on the way.")
 
         // Every tube is tappable, inside the app, left of the panel, and
@@ -399,14 +401,21 @@ final class GameFlowUITests: XCTestCase {
         }
         capture("dead-end-banner")
         // Landscape: the banner lives in the side panel — inside its
-        // frame, never over the board or another tube.
+        // frame, never over the board or another tube. The banner card
+        // carries no container identifier (one would swallow its
+        // children's), so its frame is the union of the title and the
+        // three outs — every out individually addressable, every button
+        // working.
         let panel = container("side-panel")
-        let banner = container("dead-end-banner")
+        let bannerFrame = app.staticTexts["dead-end-title"].frame
+            .union(app.buttons["dead-end-extra-bottle"].frame)
+            .union(app.buttons["dead-end-undo"].frame)
+            .union(app.buttons["dead-end-restart"].frame)
         XCTAssertTrue(panel.exists)
-        XCTAssertGreaterThanOrEqual(banner.frame.minX, panel.frame.minX - 1)
-        XCTAssertLessThanOrEqual(banner.frame.maxX, panel.frame.maxX + 1)
+        XCTAssertGreaterThanOrEqual(bannerFrame.minX, panel.frame.minX - 1)
+        XCTAssertLessThanOrEqual(bannerFrame.maxX, panel.frame.maxX + 1)
         for index in 0..<freshBoard.count {
-            XCTAssertFalse(banner.frame.intersects(app.buttons["tube-\(index)"].frame))
+            XCTAssertFalse(bannerFrame.intersects(app.buttons["tube-\(index)"].frame))
         }
         let undoBefore = stockValue(app.buttons["booster-undo"])
         XCTAssertGreaterThan(undoBefore, 0)

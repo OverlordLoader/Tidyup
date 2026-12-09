@@ -81,7 +81,7 @@ def main():
         shot_w, shot_h = png_dimensions(OUTPUT / "startup.png")
         rotated = False
         if shot_w <= shot_h:
-            run("sips", "-r", "90", str(OUTPUT / "startup.png"))
+            run("sips", "-r", "270", str(OUTPUT / "startup.png"))
             shot_w, shot_h = png_dimensions(OUTPUT / "startup.png")
             rotated = True
         if shot_w <= shot_h:
