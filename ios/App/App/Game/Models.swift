@@ -73,14 +73,11 @@ struct SavedRun: Codable {
     let history: [TurnSnapshot]
     /// True when a spare holder tube was added this run (Package C): the
     /// saved board then holds one tube more than the level definition.
-    /// Defaulted so older saves decode as `false`.
-    let extraBottle: Bool = false
-
-    init(current: TurnSnapshot, history: [TurnSnapshot], extraBottle: Bool = false) {
-        self.current = current
-        self.history = history
-        self.extraBottle = extraBottle
-    }
+    /// Defaulted so older saves decode as `false`. `var` (not `let`):
+    /// a `let` with a default cannot be set by any initializer, so the
+    /// memberwise init would not accept it — the value is never mutated
+    /// after construction.
+    var extraBottle: Bool = false
 }
 
 /// Shared geometry is executable without SpriteKit so every level size can
