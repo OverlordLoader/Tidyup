@@ -200,13 +200,13 @@ final class GameFlowUITests: XCTestCase {
         // is busy, so tapping the next move too early drops it. The
         // first move also catches the stream mid-flight (step 1):
         // lift (0.12s) + move (0.18s) put the transfer at ~0.3-0.75s.
-        let playMove: (PourMove, Bool) -> Void = { move, catchStream in
-            ready(app.buttons["tube-\(move.from)"])
-            app.buttons["tube-\(move.from)"].tap()
-            app.buttons["tube-\(move.to)"].tap()
+        let playMove: (PourMove, Bool) -> Void = { [self] move, catchStream in
+            self.ready(self.app.buttons["tube-\(move.from)"])
+            self.app.buttons["tube-\(move.from)"].tap()
+            self.app.buttons["tube-\(move.to)"].tap()
             if catchStream {
                 Thread.sleep(forTimeInterval: 0.5)
-                capture("pour-midstream")
+                self.capture("pour-midstream")
                 Thread.sleep(forTimeInterval: 0.7)
             } else {
                 Thread.sleep(forTimeInterval: 1.2)
@@ -214,9 +214,9 @@ final class GameFlowUITests: XCTestCase {
         }
         // The engine commits at tap, so a tube's label reads complete
         // at once; the cork + sparkle land ~1.3s later, after the pour.
-        let anyComplete: () -> Bool = {
+        let anyComplete: () -> Bool = { [self] in
             (0..<freshBoard.count).contains(where: {
-                app.buttons["tube-\($0)"].label.contains(", complete")
+                self.app.buttons["tube-\($0)"].label.contains(", complete")
             })
         }
         for (i, move) in solution.prefix(2).enumerated() { playMove(move, i == 0) }
