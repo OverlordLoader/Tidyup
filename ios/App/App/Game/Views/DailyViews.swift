@@ -114,14 +114,15 @@ struct DailyGiftView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(isCurrent ? Color(hex: 0xFFD60A) : Color.clear, lineWidth: 2)
         )
-        .accessibilityIdentifier("gift-day-\(day)")
-        // .combine, not .contain: with .contain the identifierless
-        // children (image, "Day 1", "+30 coins") each surfaced under the
-        // cell's identifier, so container("gift-day-1") matched three
-        // elements (run 48316784640). The children carry no identifiers
-        // of their own, so combining them into one element loses nothing
-        // and the cell is addressable as a single frame.
+        // .combine BEFORE .accessibilityIdentifier: with the identifier
+        // first, it propagates to the identifierless children (image,
+        // "Day 1", "+30 coins"), each surfacing as a separate match for
+        // container("gift-day-N") — and .combine then only adds a parent
+        // whose identifier is the children's concatenated (run
+        // 48338866484). Combined first, the cell is one element and the
+        // identifier lands on that element alone.
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("gift-day-\(day)")
         .accessibilityLabel("Day \(day) gift, \(gift.label)")
     }
 
@@ -271,13 +272,13 @@ struct DailyWheelView: View {
             .position(x: geo.size.width / 2, y: size / 2)
         }
         .frame(height: 320)
-        .accessibilityIdentifier("bonus-wheel")
-        // .combine, not .contain: the prize labels have no identifiers of
-        // their own, so with .contain they would each surface under
-        // "bonus-wheel" and container("bonus-wheel") would match many
-        // (same failure as the gift cells in run 48316784640). The Spin
-        // button is a sibling, not a child, so combining loses nothing.
+        // .combine BEFORE .accessibilityIdentifier (same propagation as
+        // the gift cells): the prize labels have no identifiers of their
+        // own, so an identifier-first order lets each surface under
+        // "bonus-wheel". The Spin button is a sibling, not a child, so
+        // combining loses nothing.
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("bonus-wheel")
         .accessibilityLabel("Bonus wheel, 8 prizes")
     }
 

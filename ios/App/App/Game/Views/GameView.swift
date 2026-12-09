@@ -67,8 +67,14 @@ struct GameView: View {
                 VStack(spacing: 0) {
                     hud
                         .frame(height: Self.hudHeight)
-                    HStack(spacing: 0) {
-                        Spacer(minLength: 0)
+                    // The panel is pinned to the trailing edge by a ZStack,
+                    // not an HStack+Spacer: the Spacer layout read 302pt
+                    // wide (run 48338866484) despite .frame(width: 240),
+                    // and no descendant overflows (PANEL-OVERFLOW scan).
+                    // A trailing-aligned ZStack leaves no room for the
+                    // panel to take more than its fixed 240pt.
+                    ZStack(alignment: .topTrailing) {
+                        Color.clear
                         GameSidePanel(
                             engine: engine,
                             deadEndDismissed: $deadEndDismissed,
