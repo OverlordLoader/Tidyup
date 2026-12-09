@@ -30,33 +30,26 @@ struct GameSidePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    if engine.deadEnd && !deadEndDismissed {
-                        deadEndCard
-                    }
-                    if let hintText = engine.hintText {
-                        hintCard(hintText)
-                    }
-                    economyRow
-                    progressCard
-                    boosterGrid
-                    questSlot
+            // DIAGNOSTIC (run 48353374929): ScrollView removed
+            // temporarily — if the panel becomes 240 without it, the
+            // ScrollView (or its content minimum) is the 302 driver.
+            // The quest slot will be cut off this run; that is expected
+            // and the PANEL-DIAG print (before the quest assertion) is
+            // the signal.
+            VStack(alignment: .leading, spacing: 6) {
+                if engine.deadEnd && !deadEndDismissed {
+                    deadEndCard
                 }
-                // The content width is capped at the panel width minus its
-                // padding: the "Next unlock" and quest-slot captions are
-                // single-line texts whose full ideal width (~280pt) would
-                // otherwise propagate up through the ScrollView and stretch
-                // the panel's .frame(width: 240) out to ~302pt (run
-                // 48316784640: panel ratio 0.3455). With the width fixed
-                // here, each caption scales/truncates inside its card.
-                .frame(width: 228)
-                .padding(6)
+                if let hintText = engine.hintText {
+                    hintCard(hintText)
+                }
+                economyRow
+                progressCard
+                boosterGrid
+                questSlot
             }
-            // DIAGNOSTIC identifiers (run 48344231396): the panel reads
-            // 302 wide with content ending at ~806; these pin down
-            // whether the ScrollView or the content VStack is the 302.
-            .accessibilityIdentifier("side-panel-scroll")
+            .frame(width: 228)
+            .padding(6)
         }
         .background(parchment)
         .accessibilityIdentifier("side-panel")

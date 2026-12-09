@@ -180,6 +180,17 @@ struct DailyWheelView: View {
                         }
                         .padding(.top, 12)
                         .frame(width: 320)
+                        // The wheel identifier lives here (outer ZStack),
+                        // not on the GeometryReader/ZStack inside `wheel`:
+                        // both are transparent to the AX tree, so .combine
+                        // + identifier there produced no element (runs
+                        // 48344231396, 48353374929). This is a plain
+                        // container, like the gift cells. The Spin button
+                        // is a sibling (right column), so combining the
+                        // wheel + pointer loses nothing.
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("bonus-wheel")
+                        .accessibilityLabel("Bonus wheel, 8 prizes")
                         VStack(alignment: .leading, spacing: 16) {
                             Text("Daily streak \(daily.dailyStreak) — higher streaks spin for bigger prizes.")
                                 .font(.subheadline)
@@ -268,16 +279,10 @@ struct DailyWheelView: View {
                             .font(.title2)
                     )
             }
-            // The accessibility modifiers live on the ZStack (the wheel
-            // itself), not the GeometryReader: a GeometryReader is
-            // transparent to the accessibility tree, so .combine +
-            // identifier on it produced no element at all (run
-            // 48344231396: container("bonus-wheel") never existed).
-            // The Spin button is a sibling, not a child, so combining
-            // the prize labels loses nothing.
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("bonus-wheel")
-            .accessibilityLabel("Bonus wheel, 8 prizes")
+            // (No accessibility modifiers here: they live on the outer
+            // ZStack in body — a GeometryReader is transparent to the AX
+            // tree, and .combine + identifier on the inner ZStack
+            // produced no element either. See body.)
             .frame(width: size, height: size)
             .position(x: geo.size.width / 2, y: size / 2)
         }
