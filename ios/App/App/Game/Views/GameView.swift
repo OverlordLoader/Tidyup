@@ -67,42 +67,34 @@ struct GameView: View {
                 VStack(spacing: 0) {
                     hud
                         .frame(height: Self.hudHeight)
-                    // The panel is pinned to the trailing edge by a ZStack,
-                    // not an HStack+Spacer: the Spacer layout read 302pt
-                    // wide (run 48338866484) despite .frame(width: 240),
-                    // and no descendant overflows (PANEL-OVERFLOW scan).
-                    // A trailing-aligned ZStack leaves no room for the
-                    // panel to take more than its fixed 240pt.
-                    ZStack(alignment: .topTrailing) {
-                        Color.clear
-                        GameSidePanel(
-                            engine: engine,
-                            deadEndDismissed: $deadEndDismissed,
-                            onUseBooster: useBooster,
-                            onDeadEndExtraBottle: deadEndExtraBottle,
-                            onDeadEndUndo: {
-                                SoundManager.shared.play(.click)
-                                Haptics.tap()
-                                if store.consumeBooster(.undo) { engine.undo() }
-                            },
-                            onDeadEndRestart: {
-                                SoundManager.shared.play(.click)
-                                Haptics.tap()
-                                engine.restart()
-                            },
-                            onOpenShop: { showBoosterShop = true }
-                        )
-                        // min/max + clipped: a plain .frame(width:) let the
-                        // panel read 302pt in every run (diagnostic run
-                        // 48378712115: sidePanelWidth 200 still read 282,
-                        // so the frame is applied but something adds to
-                        // it). Capping min and max at 240 and clipping
-                        // forces the layout frame to 240 regardless of
-                        // what the content's ideal width reports upward.
-                        .frame(minWidth: Self.sidePanelWidth,
-                               maxWidth: Self.sidePanelWidth)
-                        .clipped()
-                    }
+                    // The panel is positioned absolutely, not by a
+                    // container: every container layout (HStack+Spacer,
+                    // ZStack+Color.clear) left it reading 302pt despite
+                    // .frame(width: 240) at every layer (runs
+                    // 48316784640–48397115700). An explicit .position()
+                    // with a fixed frame bypasses the container entirely.
+                    GameSidePanel(
+                        engine: engine,
+                        deadEndDismissed: $deadEndDismissed,
+                        onUseBooster: useBooster,
+                        onDeadEndExtraBottle: deadEndExtraBottle,
+                        onDeadEndUndo: {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            if store.consumeBooster(.undo) { engine.undo() }
+                        },
+                        onDeadEndRestart: {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            engine.restart()
+                        },
+                        onOpenShop: { showBoosterShop = true }
+                    )
+                    .frame(width: Self.sidePanelWidth,
+                           height: geo.size.height - Self.hudHeight)
+                    .position(x: geo.size.width - Self.sidePanelWidth / 2,
+                              y: Self.hudHeight
+                                + (geo.size.height - Self.hudHeight) / 2)
                 }
                 if engine.showWinOverlay {
                     winOverlay
