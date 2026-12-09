@@ -170,9 +170,12 @@ final class TubeNode: SKNode {
                 liquidLayer.addChild(sym)
             }
             if i == tube.segments.count - 1 {
-                // Bright liquid surface on the top segment.
-                let surface = SKShapeNode(ellipseOf: CGSize(width: w - 32, height: 15))
-                surface.position = CGPoint(x: 0, y: y + segH - 5)
+                // Meniscus: a thin bright cap flush with the top of the
+                // liquid. The old 15pt ellipse bulged 6pt above the
+                // surface and read as a bubble on every tube (see the
+                // mid-run captures); this sits on the surface instead.
+                let surface = SKShapeNode(ellipseOf: CGSize(width: w - 32, height: 8))
+                surface.position = CGPoint(x: 0, y: y + segH - 8)
                 surface.fillColor = color.lightSK
                 surface.strokeColor = .clear
                 surface.alpha = 0.95

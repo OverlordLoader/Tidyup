@@ -135,6 +135,40 @@ final class BoardScene: SKScene {
             addChild(node)
             tubeNodes.append(node)
         }
+        buildShelves(layout: layout, tubeWidth: w)
+    }
+
+    /// Wooden shelf planks under each tube row (§4B): without them the
+    /// tubes float on bare purple (see the mid-run captures — two rows
+    /// with nothing under them). Code-drawn wood in the cabinet's own
+    /// tones, one plank per row, spanning the row plus a small margin.
+    /// zPosition -2/-1 keeps them behind the tubes (z 0) so taps still
+    /// land on tubes, and rebuildScene rebuilds them with the board.
+    private func buildShelves(layout: BoardLayout, tubeWidth: CGFloat) {
+        let rows = Dictionary(grouping: layout.positions, by: { round($0.y) })
+        for (_, rowPositions) in rows {
+            guard let rowY = rowPositions.first?.y else { continue }
+            let minX = (rowPositions.map(\.x).min() ?? 0) - tubeWidth / 2
+            let maxX = (rowPositions.map(\.x).max() ?? 0) + tubeWidth / 2
+            let centerX = (minX + maxX) / 2
+            let plankW = maxX - minX + 20
+            let plankH: CGFloat = 10
+            let plankTop = rowY - 3
+            let plank = SKSpriteNode(
+                texture: NodeTextures.verticalGradient(
+                    top: UIColor(hex: 0x9A6A35), bottom: UIColor(hex: 0x6B4423)),
+                size: CGSize(width: plankW, height: plankH))
+            plank.position = CGPoint(x: centerX, y: plankTop - plankH / 2)
+            plank.zPosition = -2
+            addChild(plank)
+            // Top highlight: the plank's lit edge.
+            let edge = SKSpriteNode(
+                color: UIColor(white: 1, alpha: 0.25),
+                size: CGSize(width: plankW, height: 1.5))
+            edge.position = CGPoint(x: centerX, y: plankTop - 0.75)
+            edge.zPosition = -1
+            addChild(edge)
+        }
     }
 
     private func renderAll() {
