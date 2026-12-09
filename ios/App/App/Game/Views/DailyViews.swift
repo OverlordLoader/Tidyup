@@ -279,6 +279,13 @@ struct DailyWheelView: View {
                             .foregroundColor(Color(hex: 0xFFD60A))
                             .font(.title2)
                     )
+                    // The wheel container itself never surfaces as an AX
+                    // element (GeometryReader + .combine/.ignore all
+                    // failed, runs 48344231396–48378712115), so the hub
+                    // is the wheel's addressable proxy for the test: it
+                    // sits at the wheel's centre, so "Spin is right of
+                    // the hub" still proves the two-column layout.
+                    .accessibilityIdentifier("bonus-wheel-hub")
             }
             // (No accessibility modifiers here: they live on the outer
             // ZStack in body — a GeometryReader is transparent to the AX

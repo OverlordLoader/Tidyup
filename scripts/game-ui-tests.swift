@@ -854,7 +854,11 @@ final class GameFlowUITests: XCTestCase {
         // right, both hittable. No spin: the wheel is not spun here.
         app.buttons["bonus-wheel"].tap()
         ready(app.buttons["spin-wheel"])
-        let wheel = container("bonus-wheel")
+        // The wheel container never surfaces as an AX element (see
+        // bonus-wheel-hub), so the hub — the 64pt circle at the wheel's
+        // centre — is the wheel's proxy: Spin sitting right of the hub
+        // still proves the two-column layout.
+        let wheel = container("bonus-wheel-hub")
         XCTAssertTrue(wheel.waitForExistence(timeout: 5))
         XCTAssertTrue(wheel.isHittable)
         let spin = app.buttons["spin-wheel"]
