@@ -164,6 +164,12 @@ final class GameFlowUITests: XCTestCase {
         // twice despite the content-width cap, so print the frames and
         // find what is actually 302 wide before changing layout again.
         print("PANEL-DIAG app=\(app.frame) panel=\(panel.frame) tube0=\(app.buttons["tube-0"].frame) coins=\(app.staticTexts["coins-balance"].frame) nextUnlock=\(app.staticTexts["next-unlock"].frame) undo=\(app.buttons["booster-undo"].frame) quest=\(app.staticTexts["quest-slot-empty"].frame)")
+        // The panel reads 302 wide but its content ends at ~806: find any
+        // descendant reaching past the content's right edge (x > 812).
+        // If none prints, the VStack itself is 302 and the fix is structural.
+        for el in app.descendants(matching: .any).allElementsBoundByIndex where el.frame.maxX > 812 && el.frame.minY >= 52 {
+            print("PANEL-OVERFLOW id=\(el.identifier) frame=\(el.frame)")
+        }
         let panelRatio = panel.frame.width / app.frame.width
         XCTAssertGreaterThanOrEqual(panelRatio, 0.24)
         XCTAssertLessThanOrEqual(panelRatio, 0.28)
@@ -803,6 +809,12 @@ final class GameFlowUITests: XCTestCase {
         // (store rows stay on top), so reveal() scrolls it into view
         // before asserting — a List virtualizes off-screen rows.
         app.buttons["Settings"].tap()
+        // Force the List to settle/scroll before checking: the picker can
+        // exist transiently while the sheet is still presenting (reveal()
+        // then sees it and never scrolls), only to be virtualized away by
+        // assertion time (run 48328709732). A swipe first makes reveal()'s
+        // existence check accurate.
+        app.swipeUp()
         reveal(container("color-assistance-picker"))
         XCTAssertTrue(container("color-assistance-picker").exists)
         // The toggle sits one row below the picker; reveal it too — the
