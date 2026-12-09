@@ -68,18 +68,26 @@ final class GameFlowUITests: XCTestCase {
     /// Scroll a List-backed sheet until a row exists. SwiftUI Lists
     /// virtualize off-screen rows, and in a short landscape sheet only
     /// the first few rows are in the accessibility tree — so a row must
-    /// be revealed before it is read. Swipes up first (rows below), then
-    /// down (rows above) so callers need not track scroll position.
+    /// be revealed before it is read. Swipe-up only: a swipe down on a
+    /// sheet dismisses it (run 48270804422: the swipe-down fallback
+    /// closed the Stats sheet while hunting stat-player-level). Callers
+    /// must assert rows in list order, top to bottom, so every next row
+    /// is below the current scroll position.
     private func reveal(_ element: XCUIElement, attempts: Int = 8) {
         if element.exists { return }
         for _ in 0..<attempts {
             app.swipeUp()
             if element.exists { return }
         }
-        for _ in 0..<attempts {
-            app.swipeDown()
-            if element.exists { return }
-        }
+    }
+
+    /// Container lookup that does not assume an element type. A SwiftUI
+    /// container with .accessibilityElement(children: .contain) is
+    /// exposed as a Group, not an Other, so app.otherElements misses it
+    /// (run 48270804422: side-panel never found). This finds it by
+    /// identifier whatever its type is.
+    private func container(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id]
     }
 
     private func capture(_ name: String) {
@@ -116,7 +124,7 @@ final class GameFlowUITests: XCTestCase {
 
         // The side panel is live during play: economy, streak, level/XP,
         // next unlock, and the five stocked booster counts.
-        let panel = app.otherElements["side-panel"]
+        let panel = container("side-panel")
         XCTAssertTrue(panel.exists)
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
@@ -130,7 +138,7 @@ final class GameFlowUITests: XCTestCase {
 
         // The quest slot is a clearly-marked empty container — no fake
         // quest data — and it is on screen, not scrolled away.
-        let questSlot = app.otherElements["quest-slot"]
+        let questSlot = container("quest-slot")
         XCTAssertTrue(questSlot.exists)
         XCTAssertTrue(questSlot.isHittable)
         XCTAssertEqual(app.staticTexts["quest-slot-empty"].label,
@@ -300,10 +308,15 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(totalStars, 1)
         app.buttons["Stats"].tap()
         ready(app.buttons["Done"])
+        // List order, top to bottom — reveal() only swipes up.
+        reveal(app.staticTexts["stat-player-level"])
+        XCTAssertEqual(app.staticTexts["stat-player-level"].label, "Level 2")
         reveal(app.staticTexts["stat-levels-cleared"])
         XCTAssertEqual(app.staticTexts["stat-levels-cleared"].label, "1")
         reveal(app.staticTexts["stat-total-stars"])
         XCTAssertEqual(app.staticTexts["stat-total-stars"].label, "\(totalStars)")
+        reveal(app.staticTexts["stat-perfect-levels"])
+        XCTAssertTrue(app.staticTexts["stat-perfect-levels"].exists)
         reveal(app.staticTexts["stat-current-streak"])
         XCTAssertEqual(app.staticTexts["stat-current-streak"].label, "0")
         reveal(app.staticTexts["stat-best-streak"])
@@ -312,10 +325,6 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
         reveal(app.staticTexts["stat-chests-opened"])
         XCTAssertEqual(app.staticTexts["stat-chests-opened"].label, "0")
-        reveal(app.staticTexts["stat-player-level"])
-        XCTAssertEqual(app.staticTexts["stat-player-level"].label, "Level 2")
-        reveal(app.staticTexts["stat-perfect-levels"])
-        XCTAssertTrue(app.staticTexts["stat-perfect-levels"].exists)
         capture("stats-page")
         app.buttons["Done"].tap()
         ready(app.buttons["level-2"])
@@ -377,12 +386,22 @@ final class GameFlowUITests: XCTestCase {
                            expectedBoard[index].segments,
                            "tube \(index) after witness pours: \(label)")
         }
-        XCTAssertTrue(app.staticTexts["dead-end-title"].waitForExistence(timeout: 15))
+        if !app.staticTexts["dead-end-title"].waitForExistence(timeout: 15) {
+            // Diagnostic, not a second assertion: dump what IS in the
+            // tree so the next log shows whether the banner rendered at
+            // all (and where the panel's children went).
+            let texts = app.staticTexts.allElementsBoundByIndex
+                .map { "\($0.identifier)=\($0.label)" }
+            let buttons = app.buttons.allElementsBoundByIndex.map { $0.identifier }
+            print("DEAD-END MISSING — staticTexts: \(texts)")
+            print("DEAD-END MISSING — buttons: \(buttons)")
+            XCTFail("dead-end banner did not appear after witness pours")
+        }
         capture("dead-end-banner")
         // Landscape: the banner lives in the side panel — inside its
         // frame, never over the board or another tube.
-        let panel = app.otherElements["side-panel"]
-        let banner = app.otherElements["dead-end-banner"]
+        let panel = container("side-panel")
+        let banner = container("dead-end-banner")
         XCTAssertTrue(panel.exists)
         XCTAssertGreaterThanOrEqual(banner.frame.minX, panel.frame.minX - 1)
         XCTAssertLessThanOrEqual(banner.frame.maxX, panel.frame.maxX + 1)
@@ -586,12 +605,13 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
         app.buttons["Stats"].tap()
         ready(app.buttons["Done"])
+        // List order, top to bottom — reveal() only swipes up.
+        reveal(app.staticTexts["stat-daily-streak"])
+        XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
         reveal(app.staticTexts["stat-daily-challenge-streak"])
         XCTAssertEqual(app.staticTexts["stat-daily-challenge-streak"].label, "1")
         reveal(app.staticTexts["stat-best-daily-challenge-streak"])
         XCTAssertEqual(app.staticTexts["stat-best-daily-challenge-streak"].label, "1")
-        reveal(app.staticTexts["stat-daily-streak"])
-        XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
         capture("stats-daily")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
@@ -610,7 +630,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Level 50"].exists)
         let count = LevelGenerator.generate(index: 49).tubes.count
         var frames: [CGRect] = []
-        let panel = app.otherElements["side-panel"]
+        let panel = container("side-panel")
         XCTAssertTrue(panel.exists)
         for index in 0..<count {
             let button = app.buttons["tube-\(index)"]
