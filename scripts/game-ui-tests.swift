@@ -160,6 +160,10 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["booster-magicPour"].value as? String, "2 boosters")
 
         // Step 2: the panel is 24-28% of the app width (240pt of 874).
+        // DIAGNOSTIC (run 48323781338): the ratio read 0.3455 (302pt)
+        // twice despite the content-width cap, so print the frames and
+        // find what is actually 302 wide before changing layout again.
+        print("PANEL-DIAG app=\(app.frame) panel=\(panel.frame) tube0=\(app.buttons["tube-0"].frame) coins=\(app.staticTexts["coins-balance"].frame) nextUnlock=\(app.staticTexts["next-unlock"].frame) undo=\(app.buttons["booster-undo"].frame) quest=\(app.staticTexts["quest-slot-empty"].frame)")
         let panelRatio = panel.frame.width / app.frame.width
         XCTAssertGreaterThanOrEqual(panelRatio, 0.24)
         XCTAssertLessThanOrEqual(panelRatio, 0.28)
@@ -801,6 +805,10 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["Settings"].tap()
         reveal(container("color-assistance-picker"))
         XCTAssertTrue(container("color-assistance-picker").exists)
+        // The toggle sits one row below the picker; reveal it too — the
+        // picker can be visible while the toggle is still just below the
+        // fold (run 48323781338: picker matched, toggle did not).
+        reveal(app.switches["fast-animations-toggle"])
         XCTAssertTrue(app.switches["fast-animations-toggle"].exists)
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])

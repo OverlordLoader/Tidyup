@@ -328,7 +328,13 @@ final class GameEngine: ObservableObject {
         let counts = pool.map { tubes[$0].segments.count }
         let segments = pool.flatMap { tubes[$0].segments }
         var rng = SystemRandomNumberGenerator()
-        for _ in 0..<24 {
+        // 100 attempts, not 24: a random mix is only accepted when the
+        // solver finds a solution within the node budget, and for some
+        // boards (fresh level 29) the hit rate is low enough that 24
+        // tries can all miss — run 48323781338 showed the "No safe
+        // shuffle" alert on a legal shuffle tap. More tries cost only
+        // the rare all-miss path; a hit usually lands in the first few.
+        for _ in 0..<100 {
             var mixed = segments
             mixed.shuffle(using: &rng)
             var next = tubes
