@@ -91,7 +91,7 @@ def main():
                      startup_rotated_from_portrait_framebuffer=rotated)
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
                        check=True, timeout=940)
-        proof["ui_flow"] = "passed: landscape layout/panel/quest slot/orientation lock, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
+        proof["ui_flow"] = "passed: cabinet startup (plaque/shelf/doors/Play/sideboard), landscape layout/panel/quest slot/orientation lock, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/App.app\n"

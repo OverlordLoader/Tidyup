@@ -22,6 +22,7 @@ SWIFT_SOURCES = [
     "Game/AdsManager.swift",
     "Game/StoreManager.swift",
     "Game/Views/ContentView.swift",
+    "Game/Views/CabinetHomeView.swift",
     "Game/Views/LevelSelectView.swift",
     "Game/Views/GameView.swift",
     "Game/Views/SidePanelView.swift",

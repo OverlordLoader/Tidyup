@@ -6,6 +6,12 @@ enum Route: Hashable {
     case daily
 }
 
+/// Home is the apothecary cabinet itself (Package C-Design, §4A): a
+/// code-drawn wooden cabinet fills the landscape screen — brass plaque
+/// logo, a bottle shelf with sliding doors, a wooden-sign Play button —
+/// with the level/progress strip, daily cards, and settings row on a
+/// sideboard. No flat purple background, no giant title. Every button
+/// goes somewhere real; there is no Collection button (Package E).
 struct ContentView: View {
     @State private var path: [Route] = []
     @ObservedObject private var progress = ProgressStore.shared
@@ -20,86 +26,18 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack {
-                LinearGradient(colors: [Color(hex: 0x2B1B4D), Color(hex: 0x17102E)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-                GeometryReader { geometry in
-                  ScrollView {
-                   VStack(spacing: 24) {
-                    Spacer()
-                    TitleTubesView()
-                    Text("Tidy Up!")
-                        .font(.system(size: 56, weight: .black, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("Sort the rainbow. Clear your mind.")
-                        .foregroundColor(.white.opacity(0.75))
-                    CurrencyHUD(meta: meta)
-                    Spacer()
-                    Button {
-                        SoundManager.shared.play(.click)
-                        Haptics.tap()
-                        path.append(.levels)
-                    } label: {
-                        Text("Play")
-                            .font(.title2.bold())
-                            .foregroundColor(Color(hex: 0x2B1B4D))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .background(Color(hex: 0xFFD60A))
-                            .clipShape(RoundedRectangle(cornerRadius: 20))
+            GeometryReader { geo in
+                ZStack {
+                    CabinetBackground()
+                    HStack(alignment: .top, spacing: 18) {
+                        cabinetColumn
+                        sideboardColumn
                     }
-                    .padding(.horizontal, 40)
-                    dailyRow
-                    HStack(spacing: 28) {
-                        Button("How to play") {
-                            SoundManager.shared.play(.click)
-                            showHowTo = true
-                        }
-                        .foregroundColor(.white.opacity(0.85))
-                        Button {
-                            SoundManager.shared.play(.click)
-                            Haptics.tap()
-                            showStats = true
-                        } label: {
-                            Image(systemName: "chart.bar.fill")
-                                .foregroundColor(.white.opacity(0.85))
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Stats")
-                        Button {
-                            toggleSound()
-                        } label: {
-                            Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                                .foregroundColor(.white.opacity(0.85))
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel(soundOn ? "Mute sound" : "Enable sound")
-                        Button {
-                            SoundManager.shared.play(.click)
-                            Haptics.tap()
-                            showSettings = true
-                        } label: {
-                            Image(systemName: "gearshape.fill")
-                                .foregroundColor(.white.opacity(0.85))
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Settings")
-                    }
-                    HStack(spacing: 6) {
-                        Image(systemName: "star.fill")
-                            .foregroundColor(.yellow)
-                            .font(.caption)
-                        Text("\(progress.totalStars) stars collected")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.6))
-                    }
-                    LevelProgressView(meta: meta)
-                    Spacer()
-                }
-                .frame(minHeight: max(0, geometry.size.height - 32))
-                .padding()
-                  }
+                    .padding(EdgeInsets(
+                        top: max(10, geo.safeAreaInsets.top),
+                        leading: max(16, geo.safeAreaInsets.leading),
+                        bottom: max(10, geo.safeAreaInsets.bottom),
+                        trailing: max(16, geo.safeAreaInsets.trailing)))
                 }
             }
             .navigationDestination(for: Route.self) { route in
@@ -137,10 +75,92 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Cabinet column (plaque, shelf, Play)
+
+    private var cabinetColumn: some View {
+        VStack(spacing: 12) {
+            BrassPlaque()
+            CabinetShelf()
+            WoodSignButton(
+                title: "Play",
+                subtitle: "Continue · Level \(meta.playerLevel) · \(progress.totalStars)★"
+            ) {
+                SoundManager.shared.play(.click)
+                Haptics.tap()
+                path.append(.levels)
+            }
+            .accessibilityIdentifier("Play")
+            .accessibilityLabel("Play")
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Sideboard (economy, progress, daily, settings)
+
+    private var sideboardColumn: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 10) {
+                CurrencyHUD(meta: meta)
+                LevelProgressView(meta: meta)
+                HStack(spacing: 6) {
+                    Image(systemName: "star.fill")
+                        .foregroundColor(.yellow)
+                        .font(.caption)
+                    Text("\(progress.totalStars) stars collected")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                dailyRow
+                HStack(spacing: 16) {
+                    Button("How to play") {
+                        SoundManager.shared.play(.click)
+                        showHowTo = true
+                    }
+                    .foregroundColor(.white.opacity(0.85))
+                    Button {
+                        SoundManager.shared.play(.click)
+                        Haptics.tap()
+                        showStats = true
+                    } label: {
+                        Image(systemName: "chart.bar.fill")
+                            .foregroundColor(.white.opacity(0.85))
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Stats")
+                    Button {
+                        toggleSound()
+                    } label: {
+                        Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .foregroundColor(.white.opacity(0.85))
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(soundOn ? "Mute sound" : "Enable sound")
+                    Button {
+                        SoundManager.shared.play(.click)
+                        Haptics.tap()
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .foregroundColor(.white.opacity(0.85))
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Settings")
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: 300)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
     /// Package B daily row: challenge, gift, wheel. Every card shows its
-    /// live state (done / day N / spun) and goes somewhere real.
+    /// live state (done / day N / spun) and goes somewhere real. Compact
+    /// horizontal rows in the sideboard, so all three fit in landscape
+    /// alongside the progress strip and the settings row.
     private var dailyRow: some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 8) {
             Button {
                 SoundManager.shared.play(.click)
                 Haptics.tap()
@@ -181,26 +201,30 @@ struct ContentView: View {
                 ? "Bonus Wheel, already spun today"
                 : "Bonus Wheel, spin ready")
         }
-        .padding(.horizontal, 40)
     }
 
     private func dailyCard(icon: String, title: String, detail: String) -> some View {
-        VStack(spacing: 4) {
+        HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.title2)
+                .font(.title3)
                 .foregroundColor(Color(hex: 0xFFD60A))
-            Text(title)
-                .font(.subheadline.bold())
-                .foregroundColor(.white)
-            Text(detail)
-                .font(.caption2)
-                .foregroundColor(.white.opacity(0.7))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer()
         }
-        .frame(maxWidth: .infinity, minHeight: 84)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .padding(.horizontal, 12)
         .background(Color.white.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     private func toggleSound() {
@@ -249,31 +273,5 @@ struct ContentView: View {
                 Text(detail).font(.subheadline).foregroundColor(.secondary)
             }
         }
-    }
-}
-
-/// Decorative mini tubes for the title screen.
-struct TitleTubesView: View {
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            miniTube(colors: [0, 1, 2, 3])
-            miniTube(colors: [4, 5, 6, 7]).offset(y: -12)
-            miniTube(colors: [8, 9, 0, 1])
-        }
-    }
-
-    private func miniTube(colors: [Int]) -> some View {
-        VStack(spacing: 3) {
-            ForEach(colors.reversed(), id: \.self) { c in
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Palette.color(id: c).swiftUIColor)
-                    .frame(width: 44, height: 22)
-            }
-        }
-        .padding(6)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(Color.white.opacity(0.5), lineWidth: 4)
-        )
     }
 }

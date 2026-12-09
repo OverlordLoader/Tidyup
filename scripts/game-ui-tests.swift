@@ -626,6 +626,63 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
     }
 
+    func testCabinetStartupLayout() throws {
+        // Runs first (alphabetical), on a fresh simulator: Coins 0,
+        // Level 1. The cabinet rebuild (§4A): brass plaque, bottle shelf
+        // with sliding doors, wooden-sign Play, sideboard with economy /
+        // progress / daily / settings — all on screen at once, no dead
+        // controls. Nothing here spends, wins, or navigates away, so the
+        // later tests still start clean.
+        app.terminate()
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        ready(app.buttons["Play"])
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+
+        // The cabinet: a small brass plaque, not a giant flat title.
+        XCTAssertEqual(app.staticTexts["cabinet-plaque"].label, "Tidy Up!")
+        // Economy + progress live on the sideboard, compact, upper area.
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
+        XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
+        // Play is the obvious primary action; daily cards + settings
+        // row all exist with real destinations.
+        let play = app.buttons["Play"]
+        XCTAssertTrue(play.isHittable)
+        XCTAssertTrue(app.buttons["daily-challenge"].exists)
+        XCTAssertTrue(app.buttons["daily-gift"].exists)
+        XCTAssertTrue(app.buttons["bonus-wheel"].exists)
+        XCTAssertTrue(app.buttons["Stats"].exists)
+        XCTAssertTrue(app.buttons["Settings"].exists)
+        // No Collection button — the collection book is Package E.
+        XCTAssertFalse(app.buttons["Collection"].exists)
+
+        // The bottle shelf: three half-filled bottles, visible with the
+        // doors open by default, each wobbling when tapped.
+        for index in 0..<3 {
+            let bottle = app.buttons["cabinet-bottle-\(index)"]
+            XCTAssertTrue(bottle.exists)
+            XCTAssertTrue(bottle.isHittable)
+        }
+        app.buttons["cabinet-bottle-0"].tap()
+        XCTAssertTrue(app.buttons["cabinet-bottle-0"].exists)
+
+        // The sliding doors are real: they toggle open/closed over the
+        // shelf, and never cover Play.
+        XCTAssertTrue(app.buttons["Close cabinet doors"].firstMatch.exists)
+        app.buttons["Close cabinet doors"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Open cabinet doors"].firstMatch
+            .waitForExistence(timeout: 5))
+        XCTAssertTrue(play.isHittable)
+        app.buttons["Open cabinet doors"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Close cabinet doors"].firstMatch
+            .waitForExistence(timeout: 5))
+        for index in 0..<3 {
+            XCTAssertTrue(app.buttons["cabinet-bottle-\(index)"].isHittable)
+        }
+        capture("cabinet-startup")
+    }
+
     func testFinalLevelLayoutAndTouchTargets() throws {
         app.terminate()
         app.launchArguments += ["-tidyup.unlocked", "50"]
