@@ -75,6 +75,12 @@ struct SavedRun: Codable {
     /// saved board then holds one tube more than the level definition.
     /// Defaulted so older saves decode as `false`.
     let extraBottle: Bool = false
+
+    init(current: TurnSnapshot, history: [TurnSnapshot], extraBottle: Bool = false) {
+        self.current = current
+        self.history = history
+        self.extraBottle = extraBottle
+    }
 }
 
 /// Shared geometry is executable without SpriteKit so every level size can
