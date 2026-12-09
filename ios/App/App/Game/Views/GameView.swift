@@ -57,12 +57,34 @@ struct GameView: View {
                 if let scene {
                     SpriteView(scene: scene)
                         .accessibilityHidden(true)
-                    tubeControls(size: geo.size)
+                        .ignoresSafeArea()
+                    tubeControls(size: geo.size, insets: geo.safeAreaInsets)
+                        .ignoresSafeArea()
                 }
                 VStack(spacing: 0) {
                     hud
-                    Spacer(minLength: 0)
-                    bottomBar
+                        .frame(height: Self.hudHeight)
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        GameSidePanel(
+                            engine: engine,
+                            deadEndDismissed: $deadEndDismissed,
+                            onUseBooster: useBooster,
+                            onDeadEndExtraBottle: deadEndExtraBottle,
+                            onDeadEndUndo: {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                if store.consumeBooster(.undo) { engine.undo() }
+                            },
+                            onDeadEndRestart: {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                engine.restart()
+                            },
+                            onOpenShop: { showBoosterShop = true }
+                        )
+                        .frame(width: Self.sidePanelWidth)
+                    }
                 }
                 if engine.showWinOverlay {
                     winOverlay
@@ -74,9 +96,16 @@ struct GameView: View {
                     let s = BoardScene(size: geo.size, engine: engine)
                     s.scaleMode = .resizeFill
                     s.reduceMotion = reduceMotion
+                    s.playRect = playRect(for: geo.size, insets: geo.safeAreaInsets)
                     engine.onEvent = { [weak s] event in s?.handle(event) }
                     scene = s
                 }
+            }
+            .onChange(of: geo.size) { _, newSize in
+                scene?.updatePlayRect(playRect(for: newSize, insets: geo.safeAreaInsets))
+            }
+            .onChange(of: geo.safeAreaInsets) { _, _ in
+                scene?.updatePlayRect(playRect(for: geo.size, insets: geo.safeAreaInsets))
             }
             .onChange(of: engine.won) { _, won in
                 if won {
@@ -203,151 +232,6 @@ struct GameView: View {
         .padding(.top, 8)
     }
 
-    // MARK: - Bottom controls
-
-    /// Booster panel (MATCH 7): the five stocked boosters with visible
-    /// counts, plus the shop. Restart lives in the HUD now; it stays free.
-    private var bottomBar: some View {
-        VStack(spacing: 8) {
-            if let hintText = engine.hintText {
-                HStack(spacing: 8) {
-                    Image(systemName: "lightbulb.fill")
-                        .foregroundColor(Color(hex: 0xFFD60A))
-                    Text(hintText)
-                        .font(.subheadline.bold())
-                        .foregroundColor(.white)
-                        .accessibilityIdentifier("hint-text")
-                    Spacer()
-                    Button { engine.clearHint() } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.bold())
-                            .foregroundColor(.white.opacity(0.7))
-                            .frame(width: 28, height: 28)
-                    }
-                    .accessibilityLabel("Dismiss hint")
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Color.white.opacity(0.16))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-            if engine.deadEnd && !deadEndDismissed {
-                deadEndBanner
-            }
-            HStack(spacing: 6) {
-                boosterButton(kind: .undo)
-                boosterButton(kind: .hint)
-                boosterButton(kind: .shuffle)
-                boosterButton(kind: .extraBottle)
-                magicButton
-                Button {
-                    SoundManager.shared.play(.click)
-                    Haptics.tap()
-                    showBoosterShop = true
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "bag.fill").font(.title2.bold())
-                        Text("Shop").font(.caption2.bold())
-                    }
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .background(Color(hex: 0xFF8A00).opacity(0.85))
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
-                }
-                .accessibilityLabel("Booster Shop")
-                .accessibilityIdentifier("booster-shop-button")
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 30)
-    }
-
-    /// MATCH 8 — the dead-end banner: a real UI state (not a log line) with
-    /// the three real outs: spare holder (stock, else coins), Undo, or a
-    /// free Restart. Dismissible until the board changes again.
-    private var deadEndBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(Color(hex: 0xFFD60A))
-                Text("Stuck! No pour can finish this level.")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                    .accessibilityIdentifier("dead-end-title")
-                Spacer()
-                Button { deadEndDismissed = true } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.bold())
-                        .foregroundColor(.white.opacity(0.7))
-                        .frame(width: 28, height: 28)
-                }
-                .accessibilityLabel("Dismiss stuck banner")
-            }
-            Text("Undo a move, add a spare bottle, or restart — free.")
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.85))
-            HStack(spacing: 8) {
-                Button {
-                    deadEndExtraBottle()
-                } label: {
-                    Text(deadEndBottleLabel)
-                        .font(.caption.bold())
-                        .foregroundColor(Color(hex: 0x2B1B4D))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(hex: 0xFFD60A))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .disabled(engine.busy || engine.extraBottleActive
-                          || (store.extraBottleCount == 0
-                              && meta.coins < MetaStore.spareHolderRescueCoins))
-                .accessibilityIdentifier("dead-end-extra-bottle")
-                Button {
-                    SoundManager.shared.play(.click)
-                    Haptics.tap()
-                    if store.consumeBooster(.undo) { engine.undo() }
-                } label: {
-                    Text("Undo (\(store.undoCount))")
-                        .font(.caption.bold())
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.22))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .disabled(engine.busy || !engine.canUndo || store.undoCount == 0)
-                .accessibilityIdentifier("dead-end-undo")
-                Button {
-                    SoundManager.shared.play(.click)
-                    Haptics.tap()
-                    engine.restart()
-                } label: {
-                    Text("Restart · Free")
-                        .font(.caption.bold())
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.22))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .disabled(engine.busy)
-                .accessibilityIdentifier("dead-end-restart")
-            }
-        }
-        .padding(12)
-        .background(Color(hex: 0xB45309))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityIdentifier("dead-end-banner")
-    }
-
-    private var deadEndBottleLabel: String {
-        if store.extraBottleCount > 0 {
-            "Extra Bottle (\(store.extraBottleCount) owned)"
-        } else {
-            "Extra Bottle · \(MetaStore.spareHolderRescueCoins) coins"
-        }
-    }
-
     /// Spare-holder rescue from the banner: stock first, else earned coins.
     private func deadEndExtraBottle() {
         SoundManager.shared.play(.click)
@@ -358,52 +242,6 @@ struct GameView: View {
         } else if meta.spendCoins(MetaStore.spareHolderRescueCoins, sink: .spareHolder) {
             engine.addExtraBottle()
         }
-    }
-
-    /// One stocked booster button: icon, name, and a visible count badge —
-    /// including 0, so the player always sees what they own. Tapping with
-    /// stock uses the booster; tapping at 0 opens the shop (a real
-    /// destination, never a dead control).
-    private func boosterButton(kind: BoosterKind) -> some View {
-        let count = store.count(for: kind)
-        let disabled: Bool = {
-            if engine.busy || engine.won { return true }
-            switch kind {
-            case .undo: return !engine.canUndo
-            case .hint: return isSolved(engine.tubes)
-            case .shuffle: return isSolved(engine.tubes)
-            case .extraBottle: return engine.extraBottleActive
-            case .magicPour: return !engine.canMagicPour
-            }
-        }()
-        return Button {
-            useBooster(kind)
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 4) {
-                    Image(systemName: kind.icon).font(.title2.bold())
-                    Text(kind.name).font(.caption2.bold())
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 64)
-                .background(Color.white.opacity(disabled ? 0.06 : 0.16))
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .opacity(disabled ? 0.45 : 1)
-                Text("\(count)")
-                    .font(.caption2.bold())
-                    .foregroundColor(Color(hex: 0x2B1B4D))
-                    .padding(6)
-                    .background(count > 0 ? Color(hex: 0xFFD60A) : Color.white.opacity(0.55))
-                    .clipShape(Circle())
-                    .offset(x: 8, y: -8)
-            }
-        }
-        .disabled(disabled)
-        .accessibilityLabel(kind.name)
-        .accessibilityValue("\(count) boosters")
-        .accessibilityIdentifier("booster-\(kind.rawValue)")
     }
 
     /// Tap routing for the stocked boosters. The spend is authorized only
@@ -443,133 +281,103 @@ struct GameView: View {
         }
     }
 
-    /// Magic Pour booster: uses an owned booster, or offers a rewarded ad.
-    /// Same stocked-button look as the other four, kept separate because
-    /// its out-of-stock path is the ad offer (or Settings for Remove Ads
-    /// owners), not the coin shop.
-    private var magicButton: some View {
-        let disabled = !engine.canMagicPour
-        return Button {
-            useBooster(.magicPour)
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 4) {
-                    Image(systemName: BoosterKind.magicPour.icon).font(.title2.bold())
-                    Text("Magic").font(.caption2.bold())
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 64)
-                .background(Color.white.opacity(disabled ? 0.06 : 0.16))
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .opacity(disabled ? 0.45 : 1)
-                Text("\(store.magicPourCount)")
-                    .font(.caption2.bold())
-                    .foregroundColor(Color(hex: 0x2B1B4D))
-                    .padding(6)
-                    .background(store.magicPourCount > 0 ? Color(hex: 0xFFD60A) : Color.white.opacity(0.55))
-                    .clipShape(Circle())
-                    .offset(x: 8, y: -8)
-            }
-        }
-        .disabled(disabled)
-        .accessibilityLabel("Magic Pour")
-        .accessibilityValue("\(store.magicPourCount) boosters")
-        .accessibilityIdentifier("booster-magicPour")
-    }
-
     // MARK: - Win overlay
 
+    /// Landscape-compact: the card must fit a ~393pt-tall screen, so the
+    /// action buttons sit in one row and the content scrolls if a level-up
+    /// and the daily share link ever stack past the cap.
     private var winOverlay: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
-            VStack(spacing: 16) {
-                Text(engine.isDaily ? "Daily Complete!" : "Level Complete!")
-                    .font(.title.bold())
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-                    .foregroundColor(.white)
-                HStack(spacing: 8) {
-                    ForEach(0..<3, id: \.self) { i in
-                        Image(systemName: i < engine.lastStars ? "star.fill" : "star")
-                            .font(.system(size: 40))
-                            .foregroundColor(.yellow)
-                    }
-                }
-                Text("Moves: \(engine.moves) · Par: \(engine.par)")
-                    .foregroundColor(.white.opacity(0.8))
-                if let reward = engine.lastReward {
-                    Text(reward.xp > 0
-                         ? "+\(reward.baseCoins + reward.streakBonus) coins, +\(reward.xp) XP"
-                         : "+\(reward.baseCoins + reward.streakBonus) coins")
-                        .font(.subheadline.bold())
-                        .foregroundColor(Color(hex: 0xFFD60A))
-                        .accessibilityIdentifier("win-reward")
-                    if reward.leveledUp {
-                        VStack(spacing: 4) {
-                            Text("Level Up! You reached Level \(reward.newLevel)")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                                .accessibilityIdentifier("level-up-celebration")
-                            Text("Reward: +\(reward.levelUpCoins) coins, +1 Magic Pour\(reward.gems > 0 ? ", +\(reward.gems) gems" : "")")
-                                .font(.subheadline)
-                                .foregroundColor(.white.opacity(0.85))
+            ScrollView {
+                VStack(spacing: 10) {
+                    Text(engine.isDaily ? "Daily Complete!" : "Level Complete!")
+                        .font(.title2.bold())
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                        .foregroundColor(.white)
+                    HStack(spacing: 8) {
+                        ForEach(0..<3, id: \.self) { i in
+                            Image(systemName: i < engine.lastStars ? "star.fill" : "star")
+                                .font(.system(size: 32))
+                                .foregroundColor(.yellow)
                         }
-                        .padding(12)
-                        .background(Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
-                } else if engine.isDaily {
-                    // Replay after today's daily was already completed: stars
-                    // still count, but the reward was paid once only.
-                    Text("Already claimed today — replay for fun, no extra reward.")
-                        .font(.subheadline)
+                    Text("Moves: \(engine.moves) · Par: \(engine.par)")
                         .foregroundColor(.white.opacity(0.8))
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("daily-replay-note")
-                }
-                if engine.isDaily {
-                    // Shareable result: stars/pours/hints/streak, never the
-                    // solution (no spoilers). Text only, no account, offline.
-                    ShareLink(item: dailyShareText) {
-                        Label("Share Result", systemImage: "square.and.arrow.up")
-                            .font(.headline)
-                            .foregroundColor(Color(hex: 0x2B1B4D))
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .background(Color(hex: 0xFFD60A))
+                    if let reward = engine.lastReward {
+                        Text(reward.xp > 0
+                             ? "+\(reward.baseCoins + reward.streakBonus) coins, +\(reward.xp) XP"
+                             : "+\(reward.baseCoins + reward.streakBonus) coins")
+                            .font(.subheadline.bold())
+                            .foregroundColor(Color(hex: 0xFFD60A))
+                            .accessibilityIdentifier("win-reward")
+                        if reward.leveledUp {
+                            VStack(spacing: 4) {
+                                Text("Level Up! You reached Level \(reward.newLevel)")
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                    .accessibilityIdentifier("level-up-celebration")
+                                Text("Reward: +\(reward.levelUpCoins) coins, +1 Magic Pour\(reward.gems > 0 ? ", +\(reward.gems) gems" : "")")
+                                    .font(.subheadline)
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            .padding(10)
+                            .background(Color.white.opacity(0.12))
                             .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+                    } else if engine.isDaily {
+                        // Replay after today's daily was already completed: stars
+                        // still count, but the reward was paid once only.
+                        Text("Already claimed today — replay for fun, no extra reward.")
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.8))
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("daily-replay-note")
                     }
-                    .accessibilityIdentifier("share-daily-result")
-                }
-                VStack(spacing: 12) {
-                    Button("Replay") { engine.restart() }
-                        .buttonStyle(WinButtonStyle())
-                    if onNext != nil {
-                        Button("Next") {
+                    if engine.isDaily {
+                        // Shareable result: stars/pours/hints/streak, never the
+                        // solution (no spoilers). Text only, no account, offline.
+                        ShareLink(item: dailyShareText) {
+                            Label("Share Result", systemImage: "square.and.arrow.up")
+                                .font(.headline)
+                                .foregroundColor(Color(hex: 0x2B1B4D))
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 10)
+                                .background(Color(hex: 0xFFD60A))
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+                        .accessibilityIdentifier("share-daily-result")
+                    }
+                    HStack(spacing: 12) {
+                        Button("Replay") { engine.restart() }
+                            .buttonStyle(WinButtonStyle())
+                        if onNext != nil {
+                            Button("Next") {
+                                guard !leavingLevel else { return }
+                                leavingLevel = true
+                                SoundManager.shared.play(.click)
+                                AdsManager.shared.showInterstitialIfDue { onNext?() }
+                            }
+                            .buttonStyle(WinButtonStyle(primary: true))
+                        }
+                        Button("Levels") {
                             guard !leavingLevel else { return }
                             leavingLevel = true
                             SoundManager.shared.play(.click)
-                            AdsManager.shared.showInterstitialIfDue { onNext?() }
+                            if engine.isDaily {
+                                onDailyDone?()
+                            } else {
+                                AdsManager.shared.showInterstitialIfDue { returnToLevels() }
+                            }
                         }
-                        .buttonStyle(WinButtonStyle(primary: true))
+                        .buttonStyle(WinButtonStyle())
                     }
-                    Button("Levels") {
-                        guard !leavingLevel else { return }
-                        leavingLevel = true
-                        SoundManager.shared.play(.click)
-                        if engine.isDaily {
-                            onDailyDone?()
-                        } else {
-                            AdsManager.shared.showInterstitialIfDue { returnToLevels() }
-                        }
-                    }
-                    .buttonStyle(WinButtonStyle())
+                    .disabled(leavingLevel)
                 }
-                .disabled(leavingLevel)
+                .padding(20)
             }
-            .padding(28)
+            .frame(maxHeight: 340)
             .background(RoundedRectangle(cornerRadius: 24).fill(Color(hex: 0x2B1B4D)))
             .padding(.horizontal, 20)
         }
@@ -591,10 +399,32 @@ struct GameView: View {
         if let onLevels { onLevels() } else { dismiss() }
     }
 
+    // MARK: - Landscape geometry
+
+    /// The side panel's fixed width and the HUD's fixed height. The board
+    /// gets everything else.
+    private static let sidePanelWidth: CGFloat = 320
+    private static let hudHeight: CGFloat = 60
+
+    /// The board's sub-rect inside the full screen, in scene (y-up)
+    /// coordinates. The side panel takes the trailing share and the HUD
+    /// the top; the board gets the rest. Safe-area insets come from the
+    /// GeometryReader, so the panel never sits under the camera cutout
+    /// and the tubes never slide under the panel.
+    private func playRect(for size: CGSize, insets: EdgeInsets) -> CGRect {
+        let boardWidth = max(1, size.width - insets.leading - insets.trailing
+                             - Self.sidePanelWidth)
+        let boardHeight = max(1, size.height - insets.top - insets.bottom
+                              - Self.hudHeight)
+        return CGRect(x: insets.leading, y: insets.bottom,
+                      width: boardWidth, height: boardHeight)
+    }
+
     /// Real touch targets and VoiceOver share the same rule entry point. The
     /// scene remains visual only, avoiding separate accessible gameplay rules.
-    private func tubeControls(size: CGSize) -> some View {
-        let layout = BoardLayout(size: size, count: engine.tubes.count)
+    private func tubeControls(size: CGSize, insets: EdgeInsets) -> some View {
+        let layout = BoardLayout(size: size, count: engine.tubes.count,
+                                 playRect: playRect(for: size, insets: insets))
         let height = layout.segmentHeight * CGFloat(tubeCapacity) + 30
         return ZStack {
             ForEach(engine.tubes.indices, id: \.self) { index in

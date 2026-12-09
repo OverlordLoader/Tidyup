@@ -1,0 +1,341 @@
+import SwiftUI
+
+/// The landscape gameplay side panel (Package C): the continuous-play hook
+/// visible DURING play — economy, streak, level/XP progress, next unlock,
+/// and booster counts — plus the quest-progress slot Package F will fill.
+/// The dead-end card and the hint card live here too, in flow, so they
+/// never cover the board or the panel's other sections. No fake quest
+/// data: the slot is an explicitly empty container.
+struct GameSidePanel: View {
+    @ObservedObject var engine: GameEngine
+    @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var meta = MetaStore.shared
+    @ObservedObject private var progress = ProgressStore.shared
+    @Binding var deadEndDismissed: Bool
+    var onUseBooster: (BoosterKind) -> Void
+    var onDeadEndExtraBottle: () -> Void
+    var onDeadEndUndo: () -> Void
+    var onDeadEndRestart: () -> Void
+    var onOpenShop: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if engine.deadEnd && !deadEndDismissed {
+                        deadEndCard
+                    }
+                    if let hintText = engine.hintText {
+                        hintCard(hintText)
+                    }
+                    economyRow
+                    levelRow
+                    streakAndUnlock
+                    boosterGrid
+                    questSlot
+                }
+                .padding(10)
+            }
+        }
+        .background(Color(hex: 0x241640))
+        .accessibilityIdentifier("side-panel")
+    }
+
+    // MARK: - Economy, level, streak, next unlock
+
+    private var economyRow: some View {
+        HStack(spacing: 8) {
+            CurrencyHUD(meta: meta)
+            HStack(spacing: 4) {
+                Image(systemName: "star.fill")
+                    .foregroundColor(.yellow)
+                    .font(.caption)
+                Text("\(progress.totalStars)")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                    .accessibilityIdentifier("stars-balance")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.white.opacity(0.12))
+            .clipShape(Capsule())
+        }
+    }
+
+    /// Compact level + XP progress (the home screen's LevelProgressView
+    /// carries 40pt of horizontal padding that does not fit a 320pt panel).
+    private var levelRow: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "flask.fill")
+                    .foregroundColor(Color(hex: 0xFF8A00))
+                    .font(.caption)
+                Text("Level \(meta.playerLevel)")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                    .accessibilityIdentifier("player-level")
+                Spacer()
+                Text("\(meta.xpIntoLevel) / \(meta.xpNeededForNextLevel) XP")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+            ProgressView(value: Double(meta.xpIntoLevel),
+                         total: Double(meta.xpNeededForNextLevel))
+                .tint(Color(hex: 0xFFD60A))
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// Win streak plus the next level-up reward, both real MetaStore data:
+    /// a level-up pays coins + one Magic Pour, +5 gems every 5th level.
+    private var streakAndUnlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "flame.fill")
+                    .foregroundColor(Color(hex: 0xFF8A00))
+                    .font(.caption)
+                Text("Win streak \(meta.currentWinStreak)")
+                    .font(.caption.bold())
+                    .foregroundColor(.white)
+                Spacer()
+                Text("Best \(meta.bestWinStreak)")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+            Text(nextUnlockText)
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.85))
+                .accessibilityIdentifier("next-unlock")
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var nextUnlockText: String {
+        let next = meta.playerLevel + 1
+        var reward = "+\(MetaStore.levelUpCoinReward) coins, +1 Magic Pour"
+        if next % MetaStore.levelUpGemEvery == 0 {
+            reward += ", +\(MetaStore.levelUpGemReward) gems"
+        }
+        return "Next unlock — Level \(next): \(reward)"
+    }
+
+    // MARK: - Boosters
+
+    private var boosterGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
+                  spacing: 8) {
+            ForEach(BoosterKind.allCases, id: \.self) { kind in
+                panelBoosterButton(kind: kind)
+            }
+            shopCell
+        }
+    }
+
+    /// One stocked booster cell: icon, name, and a visible count badge —
+    /// including 0, so the player always sees what they own. Tapping with
+    /// stock uses the booster; tapping at 0 opens the shop (a real
+    /// destination, never a dead control). Same disabled rules as the
+    /// portrait panel had; the spend routing lives in GameView.
+    private func panelBoosterButton(kind: BoosterKind) -> some View {
+        let count = store.count(for: kind)
+        let disabled: Bool = {
+            if engine.busy || engine.won { return true }
+            switch kind {
+            case .undo: return !engine.canUndo
+            case .hint: return isSolved(engine.tubes)
+            case .shuffle: return isSolved(engine.tubes)
+            case .extraBottle: return engine.extraBottleActive
+            case .magicPour: return !engine.canMagicPour
+            }
+        }()
+        return Button {
+            onUseBooster(kind)
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 2) {
+                    Image(systemName: kind.icon).font(.title3.bold())
+                    Text(kind.name).font(.caption2.bold())
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(Color.white.opacity(disabled ? 0.06 : 0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .opacity(disabled ? 0.45 : 1)
+                Text("\(count)")
+                    .font(.caption2.bold())
+                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .padding(6)
+                    .background(count > 0 ? Color(hex: 0xFFD60A) : Color.white.opacity(0.55))
+                    .clipShape(Circle())
+                    .offset(x: 8, y: -8)
+            }
+        }
+        .disabled(disabled)
+        .accessibilityLabel(kind.name)
+        .accessibilityValue("\(count) boosters")
+        .accessibilityIdentifier("booster-\(kind.rawValue)")
+    }
+
+    private var shopCell: some View {
+        Button {
+            onOpenShop()
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "bag.fill").font(.title3.bold())
+                Text("Shop").font(.caption2.bold())
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(Color(hex: 0xFF8A00).opacity(0.85))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .accessibilityLabel("Booster Shop")
+        .accessibilityIdentifier("booster-shop-button")
+    }
+
+    // MARK: - Quest slot (Package F fills this; container only)
+
+    /// Clearly-marked empty quest-progress slot. No fake quest data, no
+    /// fake progress — Package F builds the real quest board here.
+    private var questSlot: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "list.bullet.rectangle")
+                    .foregroundColor(Color(hex: 0xFFD60A))
+                    .font(.caption)
+                Text("Recipe Quests")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+            }
+            Text("No quests yet — new recipes are on the way.")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.7))
+                .accessibilityIdentifier("quest-slot-empty")
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.white.opacity(0.25),
+                        style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        )
+        .accessibilityIdentifier("quest-slot")
+        .accessibilityLabel("Recipe Quests, no quests yet")
+    }
+
+    // MARK: - Hint card
+
+    private func hintCard(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lightbulb.fill")
+                .foregroundColor(Color(hex: 0xFFD60A))
+            Text(text)
+                .font(.subheadline.bold())
+                .foregroundColor(.white)
+                .accessibilityIdentifier("hint-text")
+            Spacer()
+            Button { engine.clearHint() } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.bold())
+                    .foregroundColor(.white.opacity(0.7))
+                    .frame(width: 28, height: 28)
+            }
+            .accessibilityLabel("Dismiss hint")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color.white.opacity(0.16))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    // MARK: - Dead-end card (MATCH 8)
+
+    /// The dead-end state, in flow at the top of the panel: a real UI state
+    /// with the three real outs — spare holder (stock, else coins), Undo,
+    /// or a free Restart. Dismissible until the board changes again.
+    /// It never covers the board: it is panel content, not an overlay.
+    private var deadEndCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(Color(hex: 0xFFD60A))
+                Text("Stuck! No pour can finish this level.")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                    .accessibilityIdentifier("dead-end-title")
+                Spacer()
+                Button { deadEndDismissed = true } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.bold())
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Dismiss stuck banner")
+            }
+            Text("Undo a move, add a spare bottle, or restart — free.")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.85))
+            Button {
+                onDeadEndExtraBottle()
+            } label: {
+                Text(deadEndBottleLabel)
+                    .font(.caption.bold())
+                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Color(hex: 0xFFD60A))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .disabled(engine.busy || engine.extraBottleActive
+                      || (store.extraBottleCount == 0
+                          && meta.coins < MetaStore.spareHolderRescueCoins))
+            .accessibilityIdentifier("dead-end-extra-bottle")
+            HStack(spacing: 8) {
+                Button {
+                    onDeadEndUndo()
+                } label: {
+                    Text("Undo (\(store.undoCount))")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.22))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .disabled(engine.busy || !engine.canUndo || store.undoCount == 0)
+                .accessibilityIdentifier("dead-end-undo")
+                Button {
+                    onDeadEndRestart()
+                } label: {
+                    Text("Restart · Free")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.22))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .disabled(engine.busy)
+                .accessibilityIdentifier("dead-end-restart")
+            }
+        }
+        .padding(12)
+        .background(Color(hex: 0xB45309))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityIdentifier("dead-end-banner")
+    }
+
+    private var deadEndBottleLabel: String {
+        if store.extraBottleCount > 0 {
+            "Extra Bottle (\(store.extraBottleCount) owned)"
+        } else {
+            "Extra Bottle · \(MetaStore.spareHolderRescueCoins) coins"
+        }
+    }
+}
