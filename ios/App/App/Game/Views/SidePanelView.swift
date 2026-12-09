@@ -53,9 +53,11 @@ struct GameSidePanel: View {
                 // The content width is capped at the panel width minus its
                 // padding, and fixedSize(horizontal: false) makes the
                 // VStack take the proposed width instead of reporting its
-                // children's ideal width upward (a wide ideal is what
-                // stretched the panel to ~302pt in runs 48316784640–
-                // 48363115643 despite the .frame(width: 240)).
+                // children's ideal width upward. (The ~302pt panel in
+                // runs 48316784640–48400735010 was NOT a wide ideal —
+                // see the scroll-indicator note below: it was the
+                // displaced scroll-bar AX frame. The cap stays because
+                // the content genuinely fits 240pt.)
                 .frame(width: 228)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(6)
@@ -65,6 +67,28 @@ struct GameSidePanel: View {
             // identifiers. Without it the children inherit "side-panel"
             // (run 48363115643: coins-balance/gems-balance/etc. all read
             // as side-panel). Never remove it for a layout experiment.
+            // Scroll indicators are HIDDEN on purpose — they are the
+            // panel-width failure (runs 48316784640–48400735010). The
+            // "side-panel" AX element is this ScrollView, not the outer
+            // VStack: .accessibilityIdentifier is applied before
+            // .accessibilityElement(children: .contain), so it attaches
+            // to the first AX element in the subtree (the ScrollView),
+            // and a container's AX frame is the union of its descendants.
+            // The layout itself is correct — the VStack is 240pt at
+            // screen x=572 (geo 750x381, insets 62/62/0/21, proven by
+            // the tube solver) and the content ends at ~806 — but the
+            // vertical scroll bar's AX frame is displaced to
+            // (841,104,30,329), ~59pt right and 52pt down from the
+            // viewport's true trailing edge, so the union read 302pt
+            // (572..874) instead of 240pt. Every .frame(width: 240)
+            // left the union untouched, because no frame binds a
+            // descendant. Hiding the indicators removes the displaced
+            // scroll-bar element (and its 3x7 indicator artifact at
+            // (868,444)) from the AX subtree, so the frame becomes the
+            // content union (~221-234pt, 25-27% of 874). Scrolling,
+            // the identifier barrier, and all touch targets are
+            // unchanged — the indicators are chrome, not content.
+            .scrollIndicators(.hidden)
             .frame(width: 240)
         }
         .frame(width: 240)
