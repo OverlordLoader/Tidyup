@@ -173,10 +173,31 @@ struct GameView: View {
             .accessibilityLabel("Back to levels")
             Spacer()
             VStack(spacing: 2) {
-                Text(engine.isDaily ? "Daily Challenge" : "Level \(engine.levelNumber)")
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .accessibilityIdentifier(engine.isDaily ? "daily-title" : "level-title")
+                HStack(spacing: 8) {
+                    Text(engine.isDaily ? "Daily Challenge" : "Level \(engine.levelNumber)")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .accessibilityIdentifier(engine.isDaily ? "daily-title" : "level-title")
+                    if engine.isDaily {
+                        // Daily identity during play (Package C-L, layout
+                        // only): the streak chip displays the store's
+                        // existing daily streak — no Daily redesign, no
+                        // reward or cadence change.
+                        HStack(spacing: 3) {
+                            Image(systemName: "flame.fill")
+                                .font(.caption)
+                                .foregroundColor(Color(hex: 0xFF8A00))
+                            Text("\(dailyStore?.dailyStreak ?? 0)-day streak")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.85))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(Capsule())
+                        .accessibilityIdentifier("daily-streak-chip")
+                    }
+                }
                 Text(engine.isDaily
                      ? "\(DailyStore.dayLabel()) · Moves \(engine.moves) · Par \(engine.par)"
                      : "Moves \(engine.moves) · Par \(engine.par)")

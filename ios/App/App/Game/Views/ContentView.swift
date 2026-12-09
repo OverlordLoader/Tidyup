@@ -33,18 +33,23 @@ struct ContentView: View {
                         cabinetColumn
                         sideboardColumn
                     }
-                    // Sides use a fixed 16pt: the NavigationStack already
+                    // Sides use a fixed 16pt leading: the NavigationStack already
                     // insets this content by the safe area, and adding
                     // geo.safeAreaInsets again double-counted it (~124pt
                     // a side on the iPhone 16 Pro), squeezing the HStack
                     // until the parked doors overlapped the sideboard by
                     // ~60pt (run 48286900190). Top/bottom keep the safe
                     // area (small there, and the vertical fit is proven).
+                    // Trailing is 8pt (Package C-L): the sideboard's right
+                    // edge sits at the trailing safe area plus this
+                    // padding, so 8pt closes the empty-wood right margin
+                    // toward ~70pt; the door clearance is preserved by
+                    // the 192pt shelf compartment (CabinetHomeView).
                     .padding(EdgeInsets(
                         top: max(10, geo.safeAreaInsets.top),
                         leading: 16,
                         bottom: max(10, geo.safeAreaInsets.bottom),
-                        trailing: 16))
+                        trailing: 8))
                 }
             }
             .navigationDestination(for: Route.self) { route in
@@ -157,7 +162,7 @@ struct ContentView: View {
             }
             .padding(10)
         }
-        .frame(width: 300)
+        .frame(width: 330)
         .background(Color.white.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .accessibilityIdentifier("home-sideboard")

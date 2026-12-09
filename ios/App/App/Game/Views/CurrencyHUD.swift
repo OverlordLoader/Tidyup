@@ -49,11 +49,16 @@ struct LevelProgressView: View {
                 Text("\(meta.xpIntoLevel) / \(meta.xpNeededForNextLevel) XP to Level \(meta.playerLevel + 1)")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityIdentifier("xp-progress-text")
             }
             ProgressView(value: Double(meta.xpIntoLevel),
                          total: Double(meta.xpNeededForNextLevel))
                 .tint(Color(hex: 0xFFD60A))
         }
-        .padding(.horizontal, 40)
+        // No horizontal padding: the view lives only in the sideboard,
+        // and the old 40pt inset squeezed the HStack to ~200pt, wrapping
+        // the XP text ("0 / 100 XP to Level 2") onto two lines.
     }
 }

@@ -249,7 +249,13 @@ struct CabinetShelf: View {
     /// Three half-filled bottles, distinct colors per bottle.
     private let bottleSets = [[0, 1], [4, 5], [8, 9]]
 
-    private let compartmentWidth: CGFloat = 200
+    // 192pt, not 200: the parked doors span the compartment plus one
+    // door-width each side, and the 330pt sideboard (Package C-L) leaves
+    // the cabinet column just narrow enough that a 200pt compartment
+    // parks the right door ~2pt under the sideboard. 192pt keeps the
+    // doors clear with ~6pt to spare; the three 52pt bottles (180pt
+    // with spacing) still fit with room.
+    private let compartmentWidth: CGFloat = 192
     private let compartmentHeight: CGFloat = 150
 
     var body: some View {
@@ -375,19 +381,27 @@ struct WoodSignButton: View {
                         .foregroundColor(.white.opacity(0.85))
                 }
                 .padding(.vertical, 10)
-                // Brass nails at the corners.
-                ForEach(0..<4, id: \.self) { i in
-                    let align: Alignment = [
-                        .topLeading, .topTrailing,
-                        .bottomLeading, .bottomTrailing][i]
-                    Circle()
-                        .fill(LinearGradient(
-                            colors: [Color(hex: 0xF4D47C), Color(hex: 0x8C6A1F)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 7, height: 7)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity,
-                               alignment: align)
-                        .padding(10)
+            }
+            // Brass nails at the corners. They live in an overlay so
+            // their maxWidth/maxHeight: .infinity frames position them
+            // without driving the sign's size: inside the ZStack they
+            // stretched the sign to fill its column (~170pt of empty
+            // wood). In the overlay the sign hugs its content (~70pt).
+            .overlay {
+                ZStack {
+                    ForEach(0..<4, id: \.self) { i in
+                        let align: Alignment = [
+                            .topLeading, .topTrailing,
+                            .bottomLeading, .bottomTrailing][i]
+                        Circle()
+                            .fill(LinearGradient(
+                                colors: [Color(hex: 0xF4D47C), Color(hex: 0x8C6A1F)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 7, height: 7)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                                   alignment: align)
+                            .padding(10)
+                    }
                 }
             }
         }

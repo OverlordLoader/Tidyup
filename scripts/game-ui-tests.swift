@@ -97,6 +97,29 @@ final class GameFlowUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Full-device-screen capture (XCUIScreen), not the app window.
+    /// The XCTest app.screenshot() above returns only the app window —
+    /// in landscape that is the left 1206x1206 square, so the side
+    /// panel (dead-end banner, economy, boosters) is invisible in every
+    /// app-window capture. XCUIScreen.main.screenshot() captures the
+    /// whole device screen, which should be 2622x1206 with the panel
+    /// visible. If it comes back 1206x1206 too, the probe has failed
+    /// and no bigger harness workaround is built without coming back.
+    /// NOTE: a full-device capture also includes the iPhone 16 Pro
+    /// DYNAMIC ISLAND — the tall black pill at the left edge — and the
+    /// home-indicator bar. That is system chrome, not an app defect
+    /// (nothing in ContentView/CabinetHomeView draws a black capsule
+    /// there; the app-window crops show no pill because they capture
+    /// only the app window). simulator-smoke.py crops the island out
+    /// of the published startup.png and keeps the uncropped frame as
+    /// startup-raw.png; these probe shots are left uncropped.
+    private func captureFullFrame(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testLandscapeGameplayLayout() throws {
         // Runs second (alphabetical), before the journey test wins level 1:
         // fresh economy (Coins 0, Level 1, starter stock). Nothing here
@@ -171,6 +194,10 @@ final class GameFlowUITests: XCTestCase {
         }
         ready(app.buttons["tube-0"])
         capture("landscape-midrun")
+        // Full-frame probe (Package C-L): the app-window capture above
+        // is 1206x1206 with the side panel cut off; this one should be
+        // the whole 2622x1206 screen with the panel visible.
+        captureFullFrame("panel-fullframe")
         app.buttons["Restart"].tap()
         ready(app.buttons["tube-0"])
         XCTAssertEqual(app.buttons["tube-0"].label, uiTubeLabel(freshBoard[0], index: 0))
@@ -400,6 +427,10 @@ final class GameFlowUITests: XCTestCase {
             XCTFail("dead-end banner did not appear after witness pours")
         }
         capture("dead-end-banner")
+        // Full-frame probe (Package C-L): the banner lives in the side
+        // panel, invisible in the 1206x1206 app-window capture above;
+        // this one should be the whole 2622x1206 screen with it visible.
+        captureFullFrame("dead-end-fullframe")
         // Landscape: the banner lives in the side panel — inside its
         // frame, never over the board or another tube. The banner card
         // carries no container identifier (one would swallow its
@@ -691,6 +722,127 @@ final class GameFlowUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(door.frame.minX, 0)
         }
         capture("cabinet-startup")
+    }
+
+    func testCLLandscapeScreens() throws {
+        // Package C-L landscape re-layout: home cosmetics, gift sheet,
+        // bonus wheel, level select, stats — all read-only. Runs on
+        // fresh economy (Coins 0, Level 1): nothing here wins a level,
+        // spends coins or boosters, claims a gift, or spins the wheel,
+        // so the journey test still starts clean.
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "50"]
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        ready(app.buttons["Play"])
+
+        // Home cosmetics: the Play sign hugs its content (no more
+        // ~170pt of empty wood) and the XP text is a single line.
+        let play = app.buttons["Play"]
+        XCTAssertLessThan(play.frame.height, 140,
+                          "Play sign height \(play.frame.height) — the brass-nail overlay fix should keep it under 140pt")
+        let xp = app.staticTexts["xp-progress-text"]
+        XCTAssertTrue(xp.exists)
+        XCTAssertLessThan(xp.frame.height, 20,
+                          "XP text height \(xp.frame.height) — it must be one line")
+        capture("home-cosmetics")
+
+        // Gift sheet: ONE ROW of all 7 day cells across the wide sheet.
+        app.buttons["daily-gift"].tap()
+        ready(app.buttons["Done"])
+        var giftFrames: [CGRect] = []
+        for day in 1...7 {
+            let cell = container("gift-day-\(day)")
+            XCTAssertTrue(cell.waitForExistence(timeout: 5), "gift day \(day) cell missing")
+            giftFrames.append(cell.frame)
+        }
+        let giftY = giftFrames[0].midY
+        for (index, frame) in giftFrames.enumerated() {
+            XCTAssertEqual(frame.midY, giftY, accuracy: 1,
+                           "gift day \(index + 1) is not in the single row")
+            for other in giftFrames.prefix(index) {
+                XCTAssertFalse(other.intersects(frame),
+                               "gift day \(index + 1) overlaps another gift cell")
+            }
+        }
+        XCTAssertEqual(Set(giftFrames.map { $0.midX }).count, 7,
+                       "gift cells must have 7 distinct x positions")
+        capture("gift-landscape")
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
+
+        // Bonus wheel: TWO COLUMNS — wheel left, Spin button to its
+        // right, both hittable. No spin: the wheel is not spun here.
+        app.buttons["bonus-wheel"].tap()
+        ready(app.buttons["spin-wheel"])
+        let wheel = container("bonus-wheel")
+        XCTAssertTrue(wheel.waitForExistence(timeout: 5))
+        XCTAssertTrue(wheel.isHittable)
+        let spin = app.buttons["spin-wheel"]
+        XCTAssertTrue(spin.isHittable)
+        XCTAssertGreaterThanOrEqual(spin.frame.minX, wheel.frame.maxX,
+                                    "Spin button must sit to the right of the wheel")
+        capture("wheel-landscape")
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
+
+        // Level select: 8 columns, all 50 levels, no cell overlaps.
+        app.buttons["Play"].tap()
+        ready(app.buttons["level-1"])
+        capture("level-select-landscape")
+        var firstRow: [CGRect] = []
+        for i in 1...8 {
+            let button = app.buttons["level-\(i)"]
+            XCTAssertTrue(button.exists, "level-\(i) missing")
+            firstRow.append(button.frame)
+        }
+        let rowY = firstRow[0].midY
+        for (index, frame) in firstRow.enumerated() {
+            XCTAssertEqual(frame.midY, rowY, accuracy: 1,
+                           "level \(index + 1) is not in the first row")
+            for other in firstRow.prefix(index) {
+                XCTAssertFalse(other.intersects(frame),
+                               "level \(index + 1) overlaps another cell")
+            }
+        }
+        // Every level exists: scroll through, revealing each row.
+        for i in 9...50 {
+            let button = app.buttons["level-\(i)"]
+            if !button.exists { app.swipeUp() }
+            XCTAssertTrue(button.waitForExistence(timeout: 5),
+                          "level-\(i) missing after scroll")
+        }
+        // A later full row (41-48) also shares one y — 8 columns hold
+        // past the first screenful.
+        var lateRow: [CGRect] = []
+        for i in 41...48 {
+            let button = app.buttons["level-\(i)"]
+            if !button.exists { app.swipeUp() }
+            XCTAssertTrue(button.waitForExistence(timeout: 5), "level-\(i) missing")
+            lateRow.append(button.frame)
+        }
+        let lateY = lateRow[0].midY
+        for (index, frame) in lateRow.enumerated() {
+            XCTAssertEqual(frame.midY, lateY, accuracy: 1,
+                           "level \(41 + index) is not in its row")
+            for other in lateRow.prefix(index) {
+                XCTAssertFalse(other.intersects(frame),
+                               "level \(41 + index) overlaps another cell")
+            }
+        }
+
+        // Stats: two-column sheet, every identifier present, Done works.
+        app.buttons["Stats"].tap()
+        ready(app.buttons["Done"])
+        for id in ["stat-player-level", "stat-levels-cleared", "stat-total-stars",
+                   "stat-perfect-levels", "stat-current-streak", "stat-best-streak",
+                   "stat-daily-streak", "stat-daily-challenge-streak",
+                   "stat-best-daily-challenge-streak", "stat-chests-opened"] {
+            XCTAssertTrue(app.staticTexts[id].exists, "\(id) missing from Stats")
+        }
+        capture("stats-landscape")
+        app.buttons["Done"].tap()
+        ready(app.buttons["level-1"])
     }
 
     func testFinalLevelLayoutAndTouchTargets() throws {

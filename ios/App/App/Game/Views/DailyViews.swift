@@ -24,8 +24,10 @@ struct DailyGiftView: View {
                             .foregroundColor(.white.opacity(0.75))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
-                                  spacing: 10) {
+                        // Landscape (Package C-L): ONE ROW of all 7 gift
+                        // cells across the wide sheet — same cells, same
+                        // claim flow, only the arrangement changed.
+                        HStack(spacing: 10) {
                             ForEach(1...7, id: \.self) { day in
                                 giftCell(day: day)
                             }
@@ -112,6 +114,12 @@ struct DailyGiftView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(isCurrent ? Color(hex: 0xFFD60A) : Color.clear, lineWidth: 2)
         )
+        .accessibilityIdentifier("gift-day-\(day)")
+        // A plain VStack is not an accessibility element on its own, so
+        // the identifier above is invisible to XCTest without this: the
+        // cell must exist as a container while its children stay exposed
+        // (same pattern as the side panel's "side-panel" container).
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Day \(day) gift, \(gift.label)")
     }
 
@@ -153,11 +161,12 @@ struct DailyWheelView: View {
             ZStack {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 ScrollView {
-                    VStack(spacing: 20) {
-                        Text("Daily streak \(daily.dailyStreak) — higher streaks spin for bigger prizes.")
-                            .font(.subheadline)
-                            .foregroundColor(.white.opacity(0.75))
-                            .multilineTextAlignment(.center)
+                    // Landscape (Package C-L): TWO COLUMNS — the wheel
+                    // (320pt) on the left, streak text, result/spun text,
+                    // and the Spin button in the right column. The spin
+                    // math, prize table, and recordWheelSpin flow are
+                    // untouched; only the arrangement changed.
+                    HStack(alignment: .top, spacing: 24) {
                         ZStack(alignment: .top) {
                             wheel
                                 .rotationEffect(.degrees(rotation))
@@ -167,41 +176,48 @@ struct DailyWheelView: View {
                                 .offset(y: -6)
                         }
                         .padding(.top, 12)
-                        if let landedPrize {
-                            VStack(spacing: 4) {
-                                Text("You won!")
-                                    .font(.headline)
-                                    .foregroundColor(.white)
-                                Text(landedPrize.label)
-                                    .font(.title3.bold())
-                                    .foregroundColor(Color(hex: 0xFFD60A))
-                                    .accessibilityIdentifier("wheel-result")
-                            }
-                            .padding(14)
-                            .background(Color.white.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                        } else if daily.hasSpunWheelToday {
-                            Text("Already spun today — come back tomorrow for another spin.")
+                        .frame(width: 320)
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Daily streak \(daily.dailyStreak) — higher streaks spin for bigger prizes.")
                                 .font(.subheadline)
                                 .foregroundColor(.white.opacity(0.75))
-                                .multilineTextAlignment(.center)
-                                .accessibilityIdentifier("wheel-spun-today")
+                            if let landedPrize {
+                                VStack(spacing: 4) {
+                                    Text("You won!")
+                                        .font(.headline)
+                                        .foregroundColor(.white)
+                                    Text(landedPrize.label)
+                                        .font(.title3.bold())
+                                        .foregroundColor(Color(hex: 0xFFD60A))
+                                        .accessibilityIdentifier("wheel-result")
+                                }
+                                .padding(14)
+                                .background(Color.white.opacity(0.12))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                            } else if daily.hasSpunWheelToday {
+                                Text("Already spun today — come back tomorrow for another spin.")
+                                    .font(.subheadline)
+                                    .foregroundColor(.white.opacity(0.75))
+                                    .multilineTextAlignment(.center)
+                                    .accessibilityIdentifier("wheel-spun-today")
+                            }
+                            Button {
+                                spin()
+                            } label: {
+                                Text(spinning ? "Spinning…" : "Spin the Wheel")
+                                    .font(.headline)
+                                    .foregroundColor(Color(hex: 0x2B1B4D))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 16)
+                                    .background(Color(hex: 0xFFD60A))
+                                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                            }
+                            .disabled(spinning || daily.hasSpunWheelToday)
+                            .opacity(spinning || daily.hasSpunWheelToday ? 0.45 : 1)
+                            .accessibilityIdentifier("spin-wheel")
+                            .accessibilityLabel("Spin the Wheel")
                         }
-                        Button {
-                            spin()
-                        } label: {
-                            Text(spinning ? "Spinning…" : "Spin the Wheel")
-                                .font(.headline)
-                                .foregroundColor(Color(hex: 0x2B1B4D))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 16)
-                                .background(Color(hex: 0xFFD60A))
-                                .clipShape(RoundedRectangle(cornerRadius: 20))
-                        }
-                        .disabled(spinning || daily.hasSpunWheelToday)
-                        .opacity(spinning || daily.hasSpunWheelToday ? 0.45 : 1)
-                        .accessibilityIdentifier("spin-wheel")
-                        .accessibilityLabel("Spin the Wheel")
+                        .frame(maxWidth: .infinity)
                     }
                     .padding()
                 }
@@ -253,6 +269,10 @@ struct DailyWheelView: View {
             .position(x: geo.size.width / 2, y: size / 2)
         }
         .frame(height: 320)
+        .accessibilityIdentifier("bonus-wheel")
+        // The wheel must exist as a container while its prize labels stay
+        // exposed (same pattern as the side panel's "side-panel").
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Bonus wheel, 8 prizes")
     }
 

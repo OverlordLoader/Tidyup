@@ -86,12 +86,32 @@ def main():
             rotated = True
         if shot_w <= shot_h:
             raise RuntimeError(f"Startup screenshot is portrait ({shot_w}x{shot_h}); landscape lock failed")
+        # The tall black pill at the left edge of the full-frame capture
+        # is the iPhone 16 Pro DYNAMIC ISLAND: system chrome in the
+        # simctl full-device framebuffer capture, not anything the app
+        # draws (nothing in ContentView/CabinetHomeView draws a black
+        # capsule there; the home-indicator bar at bottom center of the
+        # same shot confirms a full-device capture, and the XCTest
+        # app.screenshot() crops — app window only — never show it).
+        # Crop the island out of the published startup.png: the cabinet
+        # column content starts ~225px in, so the left 140px hold nothing
+        # app-drawn. Keep the uncropped frame as startup-raw.png for
+        # the record, so the diagnosis stays checkable.
+        run("cp", str(OUTPUT / "startup.png"), str(OUTPUT / "startup-raw.png"))
+        raw_w, raw_h = png_dimensions(OUTPUT / "startup.png")
+        run("sips", "--cropToHeightWidth", str(raw_h), str(raw_w - 140),
+            "--cropOffset", "0", "140", str(OUTPUT / "startup.png"))
+        shot_w, shot_h = png_dimensions(OUTPUT / "startup.png")
+        if (shot_w, shot_h) != (raw_w - 140, raw_h):
+            raise RuntimeError(f"Startup crop failed: expected {(raw_w - 140, raw_h)}, got {(shot_w, shot_h)}")
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"],
                      orientation="landscape", startup_pixels=f"{shot_w}x{shot_h}",
+                     startup_raw_pixels=f"{raw_w}x{raw_h}",
+                     startup_dynamic_island_cropped="left 140px; raw kept as startup-raw.png",
                      startup_rotated_from_portrait_framebuffer=rotated)
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
                        check=True, timeout=940)
-        proof["ui_flow"] = "passed: cabinet startup (plaque/shelf/doors/Play/sideboard), landscape layout/panel/quest slot/orientation lock, gameplay shelf planks + meniscus, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
+        proof["ui_flow"] = "passed: cabinet startup (plaque/shelf/doors/Play/sideboard), landscape layout/panel/quest slot/orientation lock, gameplay shelf planks + meniscus, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal, C-L landscape screens (home cosmetics, gift one-row, wheel two-column, 8-column level select, two-column stats, daily HUD streak chip) + full-frame panel captures"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/App.app\n"
