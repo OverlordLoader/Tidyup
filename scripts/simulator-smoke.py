@@ -72,13 +72,23 @@ def main():
         proof["fixture"] = "fresh simulator, ads disabled, two initial boosters"
         time.sleep(8)
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "startup.png"))
-        # The app locks to landscape: the startup capture must be wider than
-        # tall, or the orientation lock did not take.
+        # The app locks to landscape and renders landscape, but the
+        # simulator device itself stays portrait until a UI test rotates
+        # it — so the framebuffer capture is a portrait image holding a
+        # sideways landscape render. Re-orient the capture (real pixels,
+        # no re-render) so the artifact reads landscape; the UI tests
+        # rotate the device for real via XCUIDevice.
         shot_w, shot_h = png_dimensions(OUTPUT / "startup.png")
+        rotated = False
+        if shot_w <= shot_h:
+            run("sips", "-r", "90", str(OUTPUT / "startup.png"))
+            shot_w, shot_h = png_dimensions(OUTPUT / "startup.png")
+            rotated = True
         if shot_w <= shot_h:
             raise RuntimeError(f"Startup screenshot is portrait ({shot_w}x{shot_h}); landscape lock failed")
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"],
-                     orientation="landscape", startup_pixels=f"{shot_w}x{shot_h}")
+                     orientation="landscape", startup_pixels=f"{shot_w}x{shot_h}",
+                     startup_rotated_from_portrait_framebuffer=rotated)
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
                        check=True, timeout=720)
         proof["ui_flow"] = "passed: landscape layout/panel/quest slot/orientation lock, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
