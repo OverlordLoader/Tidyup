@@ -16,6 +16,7 @@ game = root / "ios/App/App/Game"
 binary = output / "magic-pour-tests"
 subprocess.run([compiler, "-O", "-target", f"{platform.machine()}-apple-macosx14.0", "-o", str(binary),
                 *[str(game / name) for name in ("Models.swift", "LevelGenerator.swift", "GameEngine.swift",
-                                               "ProgressStore.swift", "MetaStore.swift", "StoreManager.swift")],
+                                               "ProgressStore.swift", "MetaStore.swift", "DailyStore.swift",
+                                               "StoreManager.swift")],
                 str(root / "scripts/magic-pour-tests.swift")], check=True, cwd=root)
 subprocess.run([str(binary)], check=True, cwd=root, timeout=60)

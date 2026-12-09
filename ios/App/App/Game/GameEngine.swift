@@ -56,7 +56,7 @@ final class GameEngine: ObservableObject {
     private let progress: ProgressStore
     private let meta: MetaStore
 
-    init(levelIndex: Int, progress: ProgressStore = .shared, meta: MetaStore = .shared) {
+    convenience init(levelIndex: Int, progress: ProgressStore = .shared, meta: MetaStore = .shared) {
         let def = LevelGenerator.generate(index: levelIndex)
         self.init(def: def, levelIndex: levelIndex, progress: progress, meta: meta, daily: nil)
     }
@@ -64,8 +64,8 @@ final class GameEngine: ObservableObject {
     /// Daily Challenge engine. The board comes from the UTC-date seed; the
     /// mid-run save lives under level -1 so it can never collide with a
     /// ladder level, and a win never touches ladder stars or unlocks.
-    init(dailyDef: LevelDef, daily: DailyStore,
-         progress: ProgressStore = .shared, meta: MetaStore = .shared) {
+    convenience init(dailyDef: LevelDef, daily: DailyStore,
+                     progress: ProgressStore = .shared, meta: MetaStore = .shared) {
         self.init(def: dailyDef, levelIndex: -1, progress: progress, meta: meta, daily: daily)
     }
 
