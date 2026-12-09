@@ -369,8 +369,10 @@ struct WoodSignButton: View {
                 }
                 .padding(.vertical, 10)
                 // Brass nails at the corners.
-                ForEach([Alignment.topLeading, .topTrailing,
-                         .bottomLeading, .bottomTrailing], id: \.self) { align in
+                ForEach(0..<4, id: \.self) { i in
+                    let align: Alignment = [
+                        .topLeading, .topTrailing,
+                        .bottomLeading, .bottomTrailing][i]
                     Circle()
                         .fill(LinearGradient(
                             colors: [Color(hex: 0xF4D47C), Color(hex: 0x8C6A1F)],
