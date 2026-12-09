@@ -69,7 +69,7 @@ final class PourAnimator {
             .run { [weak from] in
                 guard let from else { return }
                 from.setTilt(0.85 * dir, duration: moveDur)
-                from.run(.moveTo(CGPoint(x: pourX, y: pourY), duration: moveDur),
+                from.run(.move(to: CGPoint(x: pourX, y: pourY), duration: moveDur),
                          withKey: "pourmove")
             },
             .wait(forDuration: moveDur),
@@ -102,7 +102,7 @@ final class PourAnimator {
                 from.removeAction(forKey: "pourlift")
                 from.removeAction(forKey: "pourmove")
                 from.untilt(duration: returnDur)
-                from.run(.moveTo(home, duration: returnDur), withKey: "pourreturn")
+                from.run(.move(to: home, duration: returnDur), withKey: "pourreturn")
             },
             .wait(forDuration: returnDur),
             // Settle: a breath before the next event.
