@@ -270,9 +270,10 @@ struct DailyWheelView: View {
         landedIndex = index
         let prize = prizes[index]
         // Segment i is centred at i*45 + 22.5 degrees from the top (-90).
-        // Rotate so that centre lands under the pointer at the top.
+        // Rotate so that centre lands under the pointer at the top (270° in
+        // SwiftUI's angle space, where 0° is east and angles run clockwise).
         let centre = Double(index) * 45 + 22.5 - 90
-        let needed = -centre
+        let needed = 270 - centre
         let target = rotation + 1800 + ((needed.truncatingRemainder(dividingBy: 360) + 360)
             .truncatingRemainder(dividingBy: 360))
         let award = {
