@@ -43,6 +43,14 @@ struct GameSidePanel: View {
                     boosterGrid
                     questSlot
                 }
+                // The content width is capped at the panel width minus its
+                // padding: the "Next unlock" and quest-slot captions are
+                // single-line texts whose full ideal width (~280pt) would
+                // otherwise propagate up through the ScrollView and stretch
+                // the panel's .frame(width: 240) out to ~302pt (run
+                // 48316784640: panel ratio 0.3455). With the width fixed
+                // here, each caption scales/truncates inside its card.
+                .frame(width: 228)
                 .padding(6)
             }
         }
@@ -116,6 +124,7 @@ struct GameSidePanel: View {
                 .foregroundColor(darkText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("next-unlock")
         }
         .padding(6)
@@ -129,18 +138,29 @@ struct GameSidePanel: View {
         if next % MetaStore.levelUpGemEvery == 0 {
             reward += ", +\(MetaStore.levelUpGemReward) gems"
         }
-        return "Next unlock — Level \(next): \(reward)"
+        return "Next — Level \(next): \(reward)"
     }
 
     // MARK: - Boosters
 
+    /// NOT lazy: a LazyVGrid virtualizes cells scrolled below the fold,
+    /// and when the dead-end card shows the panel grows ~200pt, pushing
+    /// the grid out of the accessibility tree entirely (run 48316784640:
+    /// booster-undo/hint/shuffle/extraBottle/magicPour all missing while
+    /// the banner was up). Six fixed cells, so a plain two-row stack
+    /// costs nothing and the buttons always exist for VoiceOver/tests.
     private var boosterGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3),
-                  spacing: 6) {
-            ForEach(BoosterKind.allCases, id: \.self) { kind in
-                panelBoosterButton(kind: kind)
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                panelBoosterButton(kind: .undo)
+                panelBoosterButton(kind: .hint)
+                panelBoosterButton(kind: .shuffle)
             }
-            shopCell
+            HStack(spacing: 6) {
+                panelBoosterButton(kind: .extraBottle)
+                panelBoosterButton(kind: .magicPour)
+                shopCell
+            }
         }
     }
 
@@ -230,6 +250,7 @@ struct GameSidePanel: View {
                 .foregroundColor(mutedText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("quest-slot-empty")
         }
         .padding(6)

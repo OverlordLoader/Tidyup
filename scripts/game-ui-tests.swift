@@ -795,9 +795,12 @@ final class GameFlowUITests: XCTestCase {
                           "XP text height \(xp.frame.height) — it must be one line")
         // Display settings exist (step 1): Color Assistance picker +
         // Fast animations toggle. Read-only — nothing is toggled here.
+        // The Display section sits at the bottom of the Settings List
+        // (store rows stay on top), so reveal() scrolls it into view
+        // before asserting — a List virtualizes off-screen rows.
         app.buttons["Settings"].tap()
-        XCTAssertTrue(container("color-assistance-picker")
-            .waitForExistence(timeout: 5))
+        reveal(container("color-assistance-picker"))
+        XCTAssertTrue(container("color-assistance-picker").exists)
         XCTAssertTrue(app.switches["fast-animations-toggle"].exists)
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])

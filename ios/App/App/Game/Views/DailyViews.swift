@@ -115,11 +115,13 @@ struct DailyGiftView: View {
                 .stroke(isCurrent ? Color(hex: 0xFFD60A) : Color.clear, lineWidth: 2)
         )
         .accessibilityIdentifier("gift-day-\(day)")
-        // A plain VStack is not an accessibility element on its own, so
-        // the identifier above is invisible to XCTest without this: the
-        // cell must exist as a container while its children stay exposed
-        // (same pattern as the side panel's "side-panel" container).
-        .accessibilityElement(children: .contain)
+        // .combine, not .contain: with .contain the identifierless
+        // children (image, "Day 1", "+30 coins") each surfaced under the
+        // cell's identifier, so container("gift-day-1") matched three
+        // elements (run 48316784640). The children carry no identifiers
+        // of their own, so combining them into one element loses nothing
+        // and the cell is addressable as a single frame.
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("Day \(day) gift, \(gift.label)")
     }
 
@@ -270,9 +272,12 @@ struct DailyWheelView: View {
         }
         .frame(height: 320)
         .accessibilityIdentifier("bonus-wheel")
-        // The wheel must exist as a container while its prize labels stay
-        // exposed (same pattern as the side panel's "side-panel").
-        .accessibilityElement(children: .contain)
+        // .combine, not .contain: the prize labels have no identifiers of
+        // their own, so with .contain they would each surface under
+        // "bonus-wheel" and container("bonus-wheel") would match many
+        // (same failure as the gift cells in run 48316784640). The Spin
+        // button is a sibling, not a child, so combining loses nothing.
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("Bonus wheel, 8 prizes")
     }
 

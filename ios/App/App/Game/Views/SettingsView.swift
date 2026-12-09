@@ -13,6 +13,24 @@ struct SettingsView: View {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 List {
                     Section {
+                        removeAdsRow
+                        boosterRow
+                    } header: {
+                        Text("Tidy Up! Plus").foregroundColor(.white.opacity(0.6))
+                    }
+                    Section {
+                        restoreRow
+                        if !store.productsLoading {
+                            Button("Retry loading store") { Task { await store.requestProducts() } }
+                        }
+                    }
+                    // Display LAST, not first: the store rows must stay at
+                    // the top of the short landscape sheet, or the List
+                    // virtualizes "Retry loading store" below the fold and
+                    // the journey test's ready() times out (run
+                    // 48316784640). The Display rows are revealed by
+                    // scrolling (the C-L test uses reveal()).
+                    Section {
                         Picker("Color Assistance", selection: $display.colorAssistance) {
                             ForEach(ColorAssistanceMode.allCases) { mode in
                                 Text(mode.label).tag(mode)
@@ -27,18 +45,6 @@ struct SettingsView: View {
                     } footer: {
                         Text("Standard shows glossy liquid. Symbols adds small shapes on the liquid for colorblind play. Contrast outlines each color. Fast animations shortens pours.")
                             .foregroundColor(.white.opacity(0.6))
-                    }
-                    Section {
-                        removeAdsRow
-                        boosterRow
-                    } header: {
-                        Text("Tidy Up! Plus").foregroundColor(.white.opacity(0.6))
-                    }
-                    Section {
-                        restoreRow
-                        if !store.productsLoading {
-                            Button("Retry loading store") { Task { await store.requestProducts() } }
-                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
