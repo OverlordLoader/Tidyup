@@ -126,6 +126,7 @@ final class BoardScene: SKScene {
         for (i, node) in tubeNodes.enumerated() where i < visualTubes.count {
             node.render(visualTubes[i], palette: palette)
             node.setSelected(engine?.selected == i)
+            node.setHinted(engine?.hintMove?.from == i || engine?.hintMove?.to == i)
             node.setScale(1.0)
             node.zRotation = 0
         }
@@ -157,7 +158,14 @@ final class BoardScene: SKScene {
         animating = true
         if reduceMotion {
             if let engine { visualTubes = engine.tubes }
-            renderAll()
+            switch event {
+            case .tubesChanged:
+                rebuildScene()
+            case .hintChanged, .stateRestored:
+                renderAll()
+            default:
+                renderAll()
+            }
             switch event {
             case .selected(let index):
                 tubeNodes[index].setSelected(true)
@@ -192,6 +200,13 @@ final class BoardScene: SKScene {
             animateIllegal(i) { self.done() }
         case .stateRestored:
             if let engine { visualTubes = engine.tubes }
+            renderAll()
+            done()
+        case .tubesChanged:
+            // Tube count changed: rebuild the nodes, then render.
+            rebuildScene()
+            done()
+        case .hintChanged:
             renderAll()
             done()
         }

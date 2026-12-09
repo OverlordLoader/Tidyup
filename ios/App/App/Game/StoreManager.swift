@@ -17,6 +17,15 @@ final class StoreManager: ObservableObject {
 
     @Published private(set) var removeAds = false
     @Published private(set) var magicPourCount = 0
+    /// Stock counts for the unified booster set (MATCH 7). Magic Pour keeps
+    /// its own `count` field (and `magicPourCount` mirror) so every existing
+    /// transaction/replay assertion still holds; the other four kinds live
+    /// in `counts`, in the SAME atomic file record as the Magic Pour balance
+    /// — one write covers the whole inventory.
+    @Published private(set) var undoCount = 0
+    @Published private(set) var hintCount = 0
+    @Published private(set) var shuffleCount = 0
+    @Published private(set) var extraBottleCount = 0
     @Published private(set) var products: [Product] = []
     @Published var purchaseInProgress = false
     @Published var lastError: String?
@@ -28,17 +37,22 @@ final class StoreManager: ObservableObject {
     private let inventoryFile: URL
     private struct Inventory: Codable {
         var count: Int
+        /// Stock per booster kind (rawValue keys), except Magic Pour, which
+        /// keeps the top-level `count` field. Defaulted so inventories
+        /// written before Package C decode as empty.
+        var counts: [String: Int] = [:]
         var credited: Set<UInt64> = []
         var revokedEntitlements: Set<UInt64> = []
         var activeEntitlements: Set<UInt64> = []
 
         init(count: Int) { self.count = count }
 
-        private enum CodingKeys: String, CodingKey { case count, credited, revokedEntitlements, activeEntitlements }
+        private enum CodingKeys: String, CodingKey { case count, counts, credited, revokedEntitlements, activeEntitlements }
 
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             count = try values.decode(Int.self, forKey: .count)
+            counts = try values.decodeIfPresent([String: Int].self, forKey: .counts) ?? [:]
             credited = try values.decode(Set<UInt64>.self, forKey: .credited)
             revokedEntitlements = try values.decodeIfPresent(Set<UInt64>.self, forKey: .revokedEntitlements) ?? []
             activeEntitlements = try values.decodeIfPresent(Set<UInt64>.self, forKey: .activeEntitlements) ?? []
@@ -53,6 +67,10 @@ final class StoreManager: ObservableObject {
         static let removeAds = "tidyup.store.removeAds"
         static let magicPour = "tidyup.store.magicPour"
         static let inventory = "tidyup.store.inventory.v1"
+        /// Set once the free starter stock has been granted (Package C).
+        /// A launch-arg override (`-tidyup.store.undo N` etc.) seeds a kind
+        /// before the grant, the same way `-tidyup.store.magicPour` already did.
+        static let starterGranted = "tidyup.store.starterGranted"
     }
 
     init(defaults d: UserDefaults = .standard, listenForTransactions: Bool = true,
@@ -71,10 +89,23 @@ final class StoreManager: ObservableObject {
                 inventoryReadable = false
             }
         } else {
-            inventory = Inventory(count: max(0, d.integer(forKey: Keys.magicPour)))
+            var fresh = Inventory(count: max(0, d.integer(forKey: Keys.magicPour)))
+            // Launch-arg seeds (`-tidyup.store.undo N`, …) mirror Magic
+            // Pour's `-tidyup.store.magicPour N` for the UI tests.
+            for kind in BoosterKind.allCases where kind != .magicPour {
+                let key = "tidyup.store.\(kind.rawValue)"
+                if d.object(forKey: key) != nil {
+                    fresh.counts[kind.rawValue] = max(0, d.integer(forKey: key))
+                }
+            }
+            inventory = fresh
         }
         removeAds = d.bool(forKey: Keys.removeAds)
         magicPourCount = inventory.count
+        undoCount = inventory.counts[BoosterKind.undo.rawValue] ?? 0
+        hintCount = inventory.counts[BoosterKind.hint.rawValue] ?? 0
+        shuffleCount = inventory.counts[BoosterKind.shuffle.rawValue] ?? 0
+        extraBottleCount = inventory.counts[BoosterKind.extraBottle.rawValue] ?? 0
         guard listenForTransactions else { return }
         // Listen for transactions that complete outside the app
         // (e.g. approved on another device, Ask to Buy, refunds).
@@ -156,6 +187,67 @@ final class StoreManager: ObservableObject {
 
     // MARK: - Boosters
 
+    /// Current stock of one kind, for the booster panel and the shop.
+    func count(for kind: BoosterKind) -> Int {
+        switch kind {
+        case .magicPour: return magicPourCount
+        case .undo: return undoCount
+        case .hint: return hintCount
+        case .shuffle: return shuffleCount
+        case .extraBottle: return extraBottleCount
+        }
+    }
+
+    /// Free starter stock, granted once on first launch (Package C). A kind
+    /// already above its starter amount (e.g. seeded by a launch argument)
+    /// is never reduced. Idempotent: a crash between the inventory write
+    /// and the flag write re-grants nothing, because every kind is already
+    /// at or above its starter amount. Never called by the unit tests, so
+    /// their stores keep a zero start.
+    @MainActor
+    func grantStarterStockIfNeeded() {
+        guard !defaults.bool(forKey: Keys.starterGranted) else { return }
+        var next = inventory
+        for kind in BoosterKind.allCases {
+            let current = kind == .magicPour ? next.count : (next.counts[kind.rawValue] ?? 0)
+            let target = max(current, kind.starterStock)
+            if kind == .magicPour { next.count = target }
+            else { next.counts[kind.rawValue] = target }
+        }
+        do {
+            try persistInventory(next)
+            defaults.set(true, forKey: Keys.starterGranted)
+        } catch {
+            lastError = "Your starter boosters could not be saved. Please free some storage and reopen the app."
+        }
+    }
+
+    /// Grant boosters of one kind (earned by play, a coin pack, or a rewarded
+    /// ad). Same atomic persistence as a Magic Pour grant.
+    @MainActor
+    @discardableResult
+    func grantBooster(_ kind: BoosterKind, count: Int = 1) -> Bool {
+        guard count > 0 else { return false }
+        var next = inventory
+        if kind == .magicPour { next.count += count }
+        else { next.counts[kind.rawValue, default: 0] += count }
+        do { try persistInventory(next); return true }
+        catch { lastError = "Your booster balance could not be saved. Please free some storage and try again."; return false }
+    }
+
+    /// Consume one booster of a kind. Returns false (spending nothing) when
+    /// none is owned or the ledger is unreadable — the caller must not apply
+    /// the booster then. Magic Pour keeps its existing entry point below.
+    @MainActor
+    func consumeBooster(_ kind: BoosterKind) -> Bool {
+        guard kind != .magicPour else { return consumeBooster() }
+        guard inventoryReadable, (inventory.counts[kind.rawValue] ?? 0) > 0 else { return false }
+        var next = inventory
+        next.counts[kind.rawValue, default: 0] -= 1
+        do { try persistInventory(next); return true }
+        catch { lastError = "Your booster balance could not be saved. No booster was spent."; return false }
+    }
+
     /// Preserve an earned ad reward even if the board is busy or has no safe
     /// completion. The normal authorization path spends it only on success.
     @MainActor
@@ -200,6 +292,10 @@ final class StoreManager: ObservableObject {
         }
         inventory = next
         magicPourCount = inventory.count
+        undoCount = inventory.counts[BoosterKind.undo.rawValue] ?? 0
+        hintCount = inventory.counts[BoosterKind.hint.rawValue] ?? 0
+        shuffleCount = inventory.counts[BoosterKind.shuffle.rawValue] ?? 0
+        extraBottleCount = inventory.counts[BoosterKind.extraBottle.rawValue] ?? 0
     }
 
     // MARK: - Verification & entitlements

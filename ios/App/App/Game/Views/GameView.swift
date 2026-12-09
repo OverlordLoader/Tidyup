@@ -15,12 +15,15 @@ struct GameView: View {
     @State private var soundOn: Bool
     @State private var showSettings = false
     @State private var showMagicAdOffer = false
-    @State private var showRewindAdOffer = false
+    @State private var showBoosterShop = false
+    /// The dead-end banner is dismissible until the board changes again.
+    @State private var deadEndDismissed = false
     @State private var leavingLevel = false
     /// The win reward a level-up booster was already granted for, so a
     /// replayed win never grants twice.
     @State private var grantedBoosterForReward: UUID?
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var meta = MetaStore.shared
     @ObservedObject private var progress = ProgressStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -94,6 +97,8 @@ struct GameView: View {
                 SoundManager.shared.enabled = enabled
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showBoosterShop) { BoosterShopView() }
+            .onChange(of: engine.tubes) { _, _ in deadEndDismissed = false }
             .alert("Out of Magic Pours", isPresented: $showMagicAdOffer) {
                 Button("Watch Ad for Free") {
                     AdsManager.shared.showRewarded { earned in
@@ -110,17 +115,6 @@ struct GameView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Watch a short ad for a free Magic Pour, or grab a 5-pack in Settings.")
-            }
-            .alert("Second Chance", isPresented: $showRewindAdOffer) {
-                Button("Watch Ad") {
-                    AdsManager.shared.showRewarded { earned in
-                        if earned { engine.undo(count: 3) }
-                        else { store.lastError = "No reward was earned. You can still use free Undo." }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Watch a short ad to undo your last 3 moves at once.")
             }
             .alert("Tidy Up!", isPresented: Binding(
                 get: { (store.lastError != nil || progress.recoveryNotice != nil) && !showSettings },
@@ -162,6 +156,34 @@ struct GameView: View {
             }
             Spacer()
             Button {
+                SoundManager.shared.play(.click)
+                Haptics.tap()
+                engine.restart()
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.title3)
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.15))
+                    .clipShape(Circle())
+            }
+            .accessibilityLabel("Restart")
+            .accessibilityHint("Start the level over. Free — no hearts, no cost.")
+            .disabled(engine.busy || engine.won)
+            Button {
+                SoundManager.shared.play(.click)
+                Haptics.tap()
+                showBoosterShop = true
+            } label: {
+                Image(systemName: "bag.fill")
+                    .font(.title3)
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.15))
+                    .clipShape(Circle())
+            }
+            .accessibilityLabel("Booster Shop")
+            Button {
                 soundOn.toggle()
                 ProgressStore.shared.soundEnabled = soundOn
                 SoundManager.shared.enabled = soundOn
@@ -183,77 +205,277 @@ struct GameView: View {
 
     // MARK: - Bottom controls
 
+    /// Booster panel (MATCH 7): the five stocked boosters with visible
+    /// counts, plus the shop. Restart lives in the HUD now; it stays free.
     private var bottomBar: some View {
-        HStack(spacing: 8) {
-            controlButton(icon: "arrow.uturn.backward", label: "Undo",
-                          disabled: !engine.canUndo) { engine.undo() }
-            magicButton
-            controlButton(icon: "arrow.counterclockwise.circle", label: "Rewind",
-                          disabled: !engine.canUndo) {
-                if store.removeAds { engine.undo(count: 3) }
-                else { showRewindAdOffer = true }
+        VStack(spacing: 8) {
+            if let hintText = engine.hintText {
+                HStack(spacing: 8) {
+                    Image(systemName: "lightbulb.fill")
+                        .foregroundColor(Color(hex: 0xFFD60A))
+                    Text(hintText)
+                        .font(.subheadline.bold())
+                        .foregroundColor(.white)
+                        .accessibilityIdentifier("hint-text")
+                    Spacer()
+                    Button { engine.clearHint() } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.bold())
+                            .foregroundColor(.white.opacity(0.7))
+                            .frame(width: 28, height: 28)
+                    }
+                    .accessibilityLabel("Dismiss hint")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
             }
-            controlButton(icon: "arrow.counterclockwise", label: "Restart",
-                          disabled: engine.busy || engine.won) { engine.restart() }
+            if engine.deadEnd && !deadEndDismissed {
+                deadEndBanner
+            }
+            HStack(spacing: 6) {
+                boosterButton(kind: .undo)
+                boosterButton(kind: .hint)
+                boosterButton(kind: .shuffle)
+                boosterButton(kind: .extraBottle)
+                magicButton
+                Button {
+                    SoundManager.shared.play(.click)
+                    Haptics.tap()
+                    showBoosterShop = true
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "bag.fill").font(.title2.bold())
+                        Text("Shop").font(.caption2.bold())
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .background(Color(hex: 0xFF8A00).opacity(0.85))
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                }
+                .accessibilityLabel("Booster Shop")
+                .accessibilityIdentifier("booster-shop-button")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 30)
     }
 
-    /// Magic Pour booster: uses an owned booster, or offers a rewarded ad.
-    private var magicButton: some View {
-        let disabled = !engine.canMagicPour
-        return Button {
-            SoundManager.shared.play(.click)
-            Haptics.tap()
-            if store.magicPourCount > 0 {
-                engine.magicPour(authorize: { store.consumeBooster() })
-            } else if engine.canMagicPour {
-                if store.removeAds { showSettings = true }
-                else { showMagicAdOffer = true }
+    /// MATCH 8 — the dead-end banner: a real UI state (not a log line) with
+    /// the three real outs: spare holder (stock, else coins), Undo, or a
+    /// free Restart. Dismissible until the board changes again.
+    private var deadEndBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(Color(hex: 0xFFD60A))
+                Text("Stuck! No pour can finish this level.")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                Spacer()
+                Button { deadEndDismissed = true } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.bold())
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Dismiss stuck banner")
             }
+            Text("Undo a move, add a spare bottle, or restart — free.")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.85))
+            HStack(spacing: 8) {
+                Button {
+                    deadEndExtraBottle()
+                } label: {
+                    Text(deadEndBottleLabel)
+                        .font(.caption.bold())
+                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(hex: 0xFFD60A))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .disabled(engine.busy || engine.extraBottleActive
+                          || (store.extraBottleCount == 0
+                              && meta.coins < MetaStore.spareHolderRescueCoins))
+                .accessibilityIdentifier("dead-end-extra-bottle")
+                Button {
+                    SoundManager.shared.play(.click)
+                    Haptics.tap()
+                    if store.consumeBooster(.undo) { engine.undo() }
+                } label: {
+                    Text("Undo (\(store.undoCount))")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.22))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .disabled(engine.busy || !engine.canUndo || store.undoCount == 0)
+                .accessibilityIdentifier("dead-end-undo")
+                Button {
+                    SoundManager.shared.play(.click)
+                    Haptics.tap()
+                    engine.restart()
+                } label: {
+                    Text("Restart · Free")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.22))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .disabled(engine.busy)
+                .accessibilityIdentifier("dead-end-restart")
+            }
+        }
+        .padding(12)
+        .background(Color(hex: 0xB45309))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityIdentifier("dead-end-banner")
+    }
+
+    private var deadEndBottleLabel: String {
+        if store.extraBottleCount > 0 {
+            "Extra Bottle (\(store.extraBottleCount) owned)"
+        } else {
+            "Extra Bottle · \(MetaStore.spareHolderRescueCoins) coins"
+        }
+    }
+
+    /// Spare-holder rescue from the banner: stock first, else earned coins.
+    private func deadEndExtraBottle() {
+        SoundManager.shared.play(.click)
+        Haptics.tap()
+        guard !engine.extraBottleActive else { return }
+        if store.extraBottleCount > 0 {
+            if store.consumeBooster(.extraBottle) { engine.addExtraBottle() }
+        } else if meta.spendCoins(MetaStore.spareHolderRescueCoins, sink: .spareHolder) {
+            engine.addExtraBottle()
+        }
+    }
+
+    /// One stocked booster button: icon, name, and a visible count badge —
+    /// including 0, so the player always sees what they own. Tapping with
+    /// stock uses the booster; tapping at 0 opens the shop (a real
+    /// destination, never a dead control).
+    private func boosterButton(kind: BoosterKind) -> some View {
+        let count = store.count(for: kind)
+        let disabled: Bool = {
+            if engine.busy || engine.won { return true }
+            switch kind {
+            case .undo: return !engine.canUndo
+            case .hint: return isSolved(engine.tubes)
+            case .shuffle: return isSolved(engine.tubes)
+            case .extraBottle: return engine.extraBottleActive
+            case .magicPour: return !engine.canMagicPour
+            }
+        }()
+        return Button {
+            useBooster(kind)
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 4) {
-                    Image(systemName: "wand.and.stars").font(.title2.bold())
-                    Text("Magic").font(.caption.bold())
+                    Image(systemName: kind.icon).font(.title2.bold())
+                    Text(kind.name).font(.caption2.bold())
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
                 }
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .opacity(disabled ? 0.45 : 1)
-                if store.magicPourCount > 0 {
-                    Text("\(store.magicPourCount)")
-                        .font(.caption2.bold())
-                        .foregroundColor(Color(hex: 0x2B1B4D))
-                        .padding(6)
-                        .background(Color(hex: 0xFFD60A))
-                        .clipShape(Circle())
-                        .offset(x: 8, y: -8)
+                Text("\(count)")
+                    .font(.caption2.bold())
+                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .padding(6)
+                    .background(count > 0 ? Color(hex: 0xFFD60A) : Color.white.opacity(0.55))
+                    .clipShape(Circle())
+                    .offset(x: 8, y: -8)
+            }
+        }
+        .disabled(disabled)
+        .accessibilityLabel(kind.name)
+        .accessibilityValue("\(count) boosters")
+        .accessibilityIdentifier("booster-\(kind.rawValue)")
+    }
+
+    /// Tap routing for the stocked boosters. The spend is authorized only
+    /// when the booster will actually apply (see GameEngine) — a failed
+    /// shuffle or a missing hint never debits stock.
+    private func useBooster(_ kind: BoosterKind) {
+        SoundManager.shared.play(.click)
+        Haptics.tap()
+        switch kind {
+        case .undo:
+            guard engine.canUndo else { return }
+            if store.undoCount > 0 {
+                if store.consumeBooster(.undo) { engine.undo() }
+            } else { showBoosterShop = true }
+        case .hint:
+            if store.hintCount > 0 {
+                _ = engine.useHint(authorize: { store.consumeBooster(.hint) })
+            } else { showBoosterShop = true }
+        case .shuffle:
+            if store.shuffleCount > 0 {
+                if !engine.shuffle(authorize: { store.consumeBooster(.shuffle) }) {
+                    store.lastError = "No safe shuffle found for this board. Try a pour first — shuffling can't help yet."
                 }
+            } else { showBoosterShop = true }
+        case .extraBottle:
+            if engine.extraBottleActive { return }
+            if store.extraBottleCount > 0 {
+                engine.addExtraBottle(authorize: { store.consumeBooster(.extraBottle) })
+            } else { showBoosterShop = true }
+        case .magicPour:
+            if store.magicPourCount > 0 {
+                engine.magicPour(authorize: { store.consumeBooster() })
+            } else if engine.canMagicPour {
+                if store.removeAds { showSettings = true }
+                else { showMagicAdOffer = true }
+            }
+        }
+    }
+
+    /// Magic Pour booster: uses an owned booster, or offers a rewarded ad.
+    /// Same stocked-button look as the other four, kept separate because
+    /// its out-of-stock path is the ad offer (or Settings for Remove Ads
+    /// owners), not the coin shop.
+    private var magicButton: some View {
+        let disabled = !engine.canMagicPour
+        return Button {
+            useBooster(.magicPour)
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 4) {
+                    Image(systemName: BoosterKind.magicPour.icon).font(.title2.bold())
+                    Text("Magic").font(.caption2.bold())
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .background(Color.white.opacity(disabled ? 0.06 : 0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+                .opacity(disabled ? 0.45 : 1)
+                Text("\(store.magicPourCount)")
+                    .font(.caption2.bold())
+                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .padding(6)
+                    .background(store.magicPourCount > 0 ? Color(hex: 0xFFD60A) : Color.white.opacity(0.55))
+                    .clipShape(Circle())
+                    .offset(x: 8, y: -8)
             }
         }
         .disabled(disabled)
         .accessibilityLabel("Magic Pour")
         .accessibilityValue("\(store.magicPourCount) boosters")
-        .accessibilityHint(disabled ? "No safe completion is available. Try another pour or Undo." : "Completes a tube using legal pours.")
-    }
-
-    private func controlButton(icon: String, label: String, disabled: Bool,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.title2.bold())
-                Text(label).font(.caption.bold())
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background(Color.white.opacity(disabled ? 0.06 : 0.16))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .opacity(disabled ? 0.45 : 1)
-        }
-        .disabled(disabled)
+        .accessibilityIdentifier("booster-magicPour")
     }
 
     // MARK: - Win overlay
@@ -353,12 +575,12 @@ struct GameView: View {
         .transition(.scale.combined(with: .opacity))
     }
 
-    /// Share text for the daily result: stars, pours, hints (0 — no hint
-    /// booster exists yet), and the daily streak. No solution, no spoilers.
+    /// Share text for the daily result: stars, pours, hints, and the daily
+    /// streak. No solution, no spoilers.
     private var dailyShareText: String {
         let stars = String(repeating: "⭐", count: engine.lastStars)
         let streak = dailyStore?.dailyStreak ?? 0
-        return "Tidy Up! Daily \(DailyStore.dayLabel()): \(stars) in \(engine.moves) pours, 0 hints, 🔥 \(streak)-day streak. Can you beat it?"
+        return "Tidy Up! Daily \(DailyStore.dayLabel()): \(stars) in \(engine.moves) pours, \(engine.hintsUsed) hints, 🔥 \(streak)-day streak. Can you beat it?"
     }
 
     private func returnToLevels() {

@@ -12,6 +12,10 @@ enum GameEvent {
     case levelWon(stars: Int)
     case illegal(Int)
     case stateRestored
+    /// Tube count changed (Extra Bottle added): the scene rebuilds its nodes.
+    case tubesChanged
+    /// A hint was set or cleared: the scene re-renders its hint glow.
+    case hintChanged
 }
 
 final class GameEngine: ObservableObject {
@@ -25,6 +29,24 @@ final class GameEngine: ObservableObject {
     /// The reward paid for the most recent win, if any. The view shows it in
     /// the win overlay and grants a level-up booster through StoreManager.
     @Published private(set) var lastReward: WinReward?
+    /// MATCH 8 — dead-end detection. True the moment no solution exists
+    /// from the current board (see refreshDeadEnd for the exact rule).
+    /// The view shows a real banner with real outs when this is true.
+    @Published private(set) var deadEnd: Bool = false
+    /// MATCH 7 — the active hint, if any: the suggested pour (for the
+    /// scene's glow) and the line shown to the player.
+    @Published private(set) var hintMove: PourMove?
+    @Published private(set) var hintText: String?
+    /// Hints used this run (shown in the daily share text).
+    @Published private(set) var hintsUsed: Int = 0
+    /// MATCH 7 — a spare holder tube was added this run. It stays for the
+    /// rest of the level (undo never removes it) and vanishes on restart.
+    @Published private(set) var extraBottleActive: Bool = false
+
+    /// Solver budget for the dead-end / hint rule. The Magic Pour cache
+    /// (2,000 nodes) is consulted first; only when it finds no plan does
+    /// this larger search run, so a normal pour never pays for it.
+    static let deadEndNodeLimit = 10_000
 
     let levelIndex: Int
     let par: Int
@@ -82,28 +104,36 @@ final class GameEngine: ObservableObject {
         if let saved = progress.loadRun(level: levelIndex) {
             let colors = def.tubes.flatMap(\.segments).sorted()
             func valid(_ turn: TurnSnapshot) -> Bool {
-                turn.moves >= 0 && turn.tubes.count == def.tubes.count
+                turn.moves >= 0
+                    // A run with a spare holder holds one tube more than
+                    // the level definition; anything else is corrupt.
+                    && (turn.tubes.count == def.tubes.count
+                        || turn.tubes.count == def.tubes.count + 1)
                     && turn.tubes.allSatisfy { $0.segments.count <= tubeCapacity }
                     && turn.tubes.flatMap(\.segments).sorted() == colors
                     && !isSolved(turn.tubes)
             }
             if valid(saved.current), saved.history.allSatisfy(valid),
                saved.history.count == saved.current.moves,
-               saved.history.enumerated().allSatisfy({ $0.element.moves == $0.offset }) {
+               saved.history.enumerated().allSatisfy({ $0.element.moves == $0.offset }),
+               saved.extraBottle == (saved.current.tubes.count == def.tubes.count + 1) {
                 tubes = saved.current.tubes
                 moves = saved.current.moves
                 history = saved.history
+                extraBottleActive = saved.extraBottle
                 completedNotified = Set(tubes.indices.filter { tubes[$0].isComplete })
             } else {
                 progress.preserveInvalidRun(level: levelIndex)
             }
         }
+        refreshDeadEnd()
     }
 
     private func saveRun() {
         if won { progress.clearRun(level: levelIndex) }
         else { progress.saveRun(level: levelIndex, run: SavedRun(
-            current: TurnSnapshot(tubes: tubes, moves: moves), history: history)) }
+            current: TurnSnapshot(tubes: tubes, moves: moves), history: history,
+            extraBottle: extraBottleActive)) }
     }
 
     /// Called by the scene to lock/unlock input around animations.
@@ -130,6 +160,7 @@ final class GameEngine: ObservableObject {
                 moves += 1
                 selected = nil
                 busy = true
+                clearHint()
                 onEvent?(.pour(move))
                 let completedIdx = move.to
                 if tubes[completedIdx].isComplete && !completedNotified.contains(completedIdx) {
@@ -141,6 +172,7 @@ final class GameEngine: ObservableObject {
                     recordWin()
                     onEvent?(.levelWon(stars: lastStars))
                 }
+                refreshDeadEnd()
                 saveRun()
             } else {
                 onEvent?(.illegal(i))
@@ -157,7 +189,13 @@ final class GameEngine: ObservableObject {
     }
 
     /// Undoes up to `n` moves at once (Second Chance booster).
-    func undo(count n: Int) {
+    /// Stocked since Package C: the caller authorizes the spend (see
+    /// GameView) and the debit happens only when an undo will actually
+    /// happen — same authorize-after-plan pattern as Magic Pour. Undo never
+    /// refunds a spent consumable, and it never removes a spare holder
+    /// added this level (the bottle stays for the rest of the level).
+    func undo(count n: Int, authorize: () -> Bool = { true }) {
+        guard canUndo, authorize() else { return }
         var remaining = max(1, n)
         var restored = false
         while remaining > 0, canUndo {
@@ -168,6 +206,13 @@ final class GameEngine: ObservableObject {
             restored = true
         }
         guard restored else { return }
+        // The spare holder survives undo: if the restored snapshot predates
+        // it, the empty tube comes back.
+        if extraBottleActive, tubes.count == initial.count {
+            tubes.append(TubeState(segments: []))
+        }
+        clearHint()
+        refreshDeadEnd()
         saveRun()
         selected = nil
         completedNotified = Set(tubes.indices.filter { tubes[$0].isComplete })
@@ -189,6 +234,7 @@ final class GameEngine: ObservableObject {
         moves += 1
         selected = nil
         busy = true
+        clearHint()
         for move in plan.moves { onEvent?(.pour(move)) }
         for idx in completed where !completedNotified.contains(idx) {
             busy = true
@@ -200,8 +246,135 @@ final class GameEngine: ObservableObject {
             recordWin()
             onEvent?(.levelWon(stars: lastStars))
         }
+        refreshDeadEnd()
         saveRun()
         return true
+    }
+
+    // MARK: - Boosters (Package C, MATCH 7)
+
+    /// What the Hint booster would suggest right now, without spending
+    /// anything. Forward: the solver's first move, naming color and
+    /// destination. Dead-ended: how many moves to undo to reach a solvable
+    /// board again. Nil when the board is solved or no way back exists.
+    func hintSuggestion() -> HintSuggestion? {
+        guard !isSolved(tubes) else { return nil }
+        if let solution = magicPourSolution(tubes, nodeLimit: Self.deadEndNodeLimit),
+           let first = solution.first {
+            let text = "Pour \(ColorCatalog.name(for: first.color)) onto tube \(first.to + 1)"
+            return HintSuggestion(move: first, undoSteps: 0, text: text)
+        }
+        // No forward solution: walk the undo history for the nearest
+        // solvable board. A hint that points backwards is the way out.
+        guard !history.isEmpty else { return nil }
+        for steps in 1...history.count {
+            let board = history[history.count - steps].tubes
+            if magicPourSolution(board, nodeLimit: Self.deadEndNodeLimit) != nil {
+                let text = "Undo \(steps) move\(steps == 1 ? "" : "s") to get unstuck"
+                return HintSuggestion(move: nil, undoSteps: steps, text: text)
+            }
+        }
+        return nil
+    }
+
+    /// Uses one Hint from stock (authorized by the caller, only when a
+    /// suggestion exists — no charge for no advice). Sets the hint text and
+    /// the scene glow; the player still makes the pour themselves.
+    @discardableResult
+    func useHint(authorize: () -> Bool = { true }) -> Bool {
+        guard !busy, !won, let suggestion = hintSuggestion(), authorize() else { return false }
+        hintMove = suggestion.move
+        hintText = suggestion.text
+        hintsUsed += 1
+        SoundManager.shared.play(.click)
+        Haptics.tap()
+        onEvent?(.hintChanged)
+        return true
+    }
+
+    /// Clears the active hint (a pour, undo, shuffle, restart, or dismiss).
+    func clearHint() {
+        guard hintMove != nil || hintText != nil else { return }
+        hintMove = nil
+        hintText = nil
+        onEvent?(.hintChanged)
+    }
+
+    /// Re-mixes the board into a fresh order that can still be solved.
+    /// Only incomplete, non-empty tubes re-mix; finished tubes stay locked,
+    /// empty tubes stay empty, and every color total is conserved. The
+    /// result is certified with the solver BEFORE it is applied — an
+    /// uncertified shuffle is never shown and never charged. Not a move,
+    /// and it pushes no undo snapshot (undo restores the last pour's
+    /// snapshot, which predates the shuffle).
+    @discardableResult
+    func shuffle(authorize: () -> Bool = { true }) -> Bool {
+        guard !busy, !won, !isSolved(tubes), let shuffled = shufflePlan(),
+              authorize() else { return false }
+        tubes = shuffled
+        selected = nil
+        clearHint()
+        refreshDeadEnd()
+        saveRun()
+        SoundManager.shared.play(.click)
+        Haptics.tap()
+        onEvent?(.stateRestored)
+        return true
+    }
+
+    private func shufflePlan() -> [TubeState]? {
+        let pool = tubes.indices.filter { !tubes[$0].isEmpty && !tubes[$0].isComplete }
+        guard pool.count >= 2 else { return nil }
+        let counts = pool.map { tubes[$0].segments.count }
+        let segments = pool.flatMap { tubes[$0].segments }
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<24 {
+            var mixed = segments
+            mixed.shuffle(using: &rng)
+            var next = tubes
+            var offset = 0
+            for (k, idx) in pool.enumerated() {
+                next[idx].segments = Array(mixed[offset..<(offset + counts[k])])
+                offset += counts[k]
+            }
+            guard next != tubes, !isSolved(next) else { continue }
+            guard magicPourSolution(next, nodeLimit: Self.deadEndNodeLimit) != nil else { continue }
+            return next
+        }
+        return nil
+    }
+
+    /// Adds a spare holder tube for the rest of the level. Once per level;
+    /// undo never removes it and restart clears it. Pushes no undo
+    /// snapshot (see shuffle), so the saved-run invariant
+    /// (history.count == moves) still holds.
+    @discardableResult
+    func addExtraBottle(authorize: () -> Bool = { true }) -> Bool {
+        guard !busy, !won, !extraBottleActive, authorize() else { return false }
+        tubes.append(TubeState(segments: []))
+        extraBottleActive = true
+        selected = nil
+        clearHint()
+        refreshDeadEnd()
+        saveRun()
+        SoundManager.shared.play(.click)
+        Haptics.tap()
+        onEvent?(.tubesChanged)
+        return true
+    }
+
+    // MARK: - Dead-end detection (MATCH 8)
+
+    /// The dead-end rule: the board is dead when no solution exists from
+    /// it. The cached Magic Pour plan (2,000 nodes) is consulted first —
+    /// a plan means the board is alive and no big search runs. Only when
+    /// no short plan exists does the 10,000-node search run. A board with
+    /// no legal pours at all is dead immediately.
+    private func refreshDeadEnd() {
+        guard !won, !isSolved(tubes) else { deadEnd = false; return }
+        if plannedMagicPour() != nil { deadEnd = false; return }
+        deadEnd = magicPourSolution(tubes, nodeLimit: Self.deadEndNodeLimit,
+                                    depthLimit: 128) == nil
     }
 
     func restart() {
@@ -218,6 +391,10 @@ final class GameEngine: ObservableObject {
         showWinOverlay = false
         history = []
         completedNotified = []
+        extraBottleActive = false
+        hintsUsed = 0
+        clearHint()
+        refreshDeadEnd()
         progress.clearRun(level: levelIndex)
         SoundManager.shared.play(.click)
         Haptics.tap()
@@ -255,8 +432,6 @@ final class GameEngine: ObservableObject {
     }
 
     private func earnedStars() -> Int {
-        if moves <= par { return 3 }
-        if moves <= Int(Double(par) * 1.6) { return 2 }
-        return 1
+        starsForMoves(moves, par: par)
     }
 }

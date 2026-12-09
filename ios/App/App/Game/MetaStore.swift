@@ -36,6 +36,10 @@ final class MetaStore: ObservableObject {
     static let levelUpCoinReward = 50
     static let levelUpGemReward = 5
     static let levelUpGemEvery = 5
+    /// Coins for a spare-holder rescue from the dead-end banner (MATCH 8):
+    /// the out when the player is out of Extra Bottle stock. Paid through
+    /// Sink.spareHolder — earned coins only, never a purchase.
+    static let spareHolderRescueCoins = 40
 
     /// XP for a first win. Hard/boss levels (Package D) pay more; the table
     /// already accepts them so no rework is needed when they arrive.

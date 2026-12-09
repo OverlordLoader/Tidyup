@@ -7,6 +7,7 @@ struct TidyUpApp: App {
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             // UI tests use an isolated simulator; never contact ad services.
             _ = StoreManager.shared
+            StoreManager.shared.grantStarterStockIfNeeded()
             return
         }
         #endif
@@ -15,6 +16,8 @@ struct TidyUpApp: App {
         AdsManager.shared.configure()
         // Warms the StoreKit product cache and current entitlements.
         _ = StoreManager.shared
+        // Free starter booster stock, once (Package C).
+        StoreManager.shared.grantStarterStockIfNeeded()
     }
 
     var body: some Scene {

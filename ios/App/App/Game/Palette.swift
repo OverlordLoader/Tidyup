@@ -49,18 +49,19 @@ struct GameColor: Identifiable, Equatable, Hashable {
 }
 
 enum Palette {
-    static let all: [GameColor] = [
-        GameColor(id: 0, name: "Cherry", hex: 0xFF3B5C),
-        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00),
-        GameColor(id: 2, name: "Lemon", hex: 0xFFD60A),
-        GameColor(id: 3, name: "Lime", hex: 0x7ED957),
-        GameColor(id: 4, name: "Mint", hex: 0x00C2A8),
-        GameColor(id: 5, name: "Sky", hex: 0x3AB6FF),
-        GameColor(id: 6, name: "Blueberry", hex: 0x5B5FE9),
-        GameColor(id: 7, name: "Grape", hex: 0xA259FF),
-        GameColor(id: 8, name: "Bubblegum", hex: 0xFF5FD2),
-        GameColor(id: 9, name: "Lagoon", hex: 0x00B4D8),
-    ]
+    /// Names come from ColorCatalog (Models.swift) — the single source of
+    /// truth shared with the engine and the tests. Hexes live here.
+    static let all: [GameColor] = {
+        let hexes: [UInt32] = [
+            0xFF3B5C, 0xFF8A00, 0xFFD60A, 0x7ED957, 0x00C2A8,
+            0x3AB6FF, 0x5B5FE9, 0xA259FF, 0xFF5FD2, 0x00B4D8,
+        ]
+        precondition(ColorCatalog.names.count == hexes.count,
+                     "ColorCatalog names and Palette hexes must match")
+        return zip(ColorCatalog.names, hexes).enumerated().map { index, pair in
+            GameColor(id: index, name: pair.0, hex: pair.1)
+        }
+    }()
 
     static func color(id: Int) -> GameColor {
         all[id % all.count]

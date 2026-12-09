@@ -3,6 +3,30 @@ import Foundation
 /// Number of liquid segments a tube holds.
 let tubeCapacity = 4
 
+// MARK: - Color catalog (single source of truth)
+
+///
+/// Names and colorblind symbols for the 10 liquid colors. Palette.swift
+/// derives its GameColor list from these names, and the engine (hint text)
+/// and the unit tests share them — one table, no drift.
+///
+/// MATCH 20: every color carries its own distinct symbol, rendered ON the
+/// liquid segments (see TubeNode). VoiceOver keeps the color names.
+enum ColorSymbol: String, CaseIterable {
+    case circle, triangle, square, diamond, star, heart, hexagon, crescent, plus, bolt
+}
+
+enum ColorCatalog {
+    static let names = ["Cherry", "Tangerine", "Lemon", "Lime", "Mint",
+                        "Sky", "Blueberry", "Grape", "Bubblegum", "Lagoon"]
+    /// Same order as `names`: color id -> its distinct symbol.
+    static let symbols: [ColorSymbol] = [.circle, .triangle, .square, .diamond, .star,
+                                          .heart, .hexagon, .crescent, .plus, .bolt]
+
+    static func name(for id: Int) -> String { names[id % names.count] }
+    static func symbol(for id: Int) -> ColorSymbol { symbols[id % symbols.count] }
+}
+
 // MARK: - Model
 
 /// One tube. `segments` runs bottom -> top and holds color ids.
@@ -47,6 +71,10 @@ struct TurnSnapshot: Codable {
 struct SavedRun: Codable {
     let current: TurnSnapshot
     let history: [TurnSnapshot]
+    /// True when a spare holder tube was added this run (Package C): the
+    /// saved board then holds one tube more than the level definition.
+    /// Defaulted so older saves decode as `false`.
+    let extraBottle: Bool = false
 }
 
 /// Shared geometry is executable without SpriteKit so every level size can
@@ -112,6 +140,15 @@ func applyPour(tubes: inout [TubeState], move: PourMove) {
 
 func isSolved(_ tubes: [TubeState]) -> Bool {
     tubes.allSatisfy { $0.isEmpty || $0.isComplete }
+}
+
+/// Stars vs solver par (MATCH 2 — verified, not rebuilt): 3 stars at par,
+/// 2 stars at up to 1.6x par, 1 star for any win. Undone moves don't count
+/// (moves only ever grows on real pours); boosters are never moves.
+func starsForMoves(_ moves: Int, par: Int) -> Int {
+    if moves <= par { return 3 }
+    if moves <= Int(Double(par) * 1.6) { return 2 }
+    return 1
 }
 
 /// Find a complete legal solution before spending a booster. A partial search
