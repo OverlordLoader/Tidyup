@@ -291,7 +291,12 @@ extension ColorSymbol {
         case .crescent:
             path.addEllipse(in: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
         case .plus:
-            let t = r * 0.36
+            // `poly` multiplies by r, so t must be a unit fraction.
+            // The old `r * 0.36` double-scaled: the polygon
+            // self-intersected and filled as a checkerboard. Plus never
+            // renders in-game (max 8 colors), so this only ever showed
+            // in the cabinet bottles (run 48286900190, bottle 3).
+            let t: CGFloat = 0.36
             poly([(-t, 1), (t, 1), (t, t), (1, t), (1, -t), (t, -t),
                   (t, -1), (-t, -1), (-t, -t), (-1, -t), (-1, t), (-t, t)])
         case .bolt:

@@ -33,11 +33,18 @@ struct ContentView: View {
                         cabinetColumn
                         sideboardColumn
                     }
+                    // Sides use a fixed 16pt: the NavigationStack already
+                    // insets this content by the safe area, and adding
+                    // geo.safeAreaInsets again double-counted it (~124pt
+                    // a side on the iPhone 16 Pro), squeezing the HStack
+                    // until the parked doors overlapped the sideboard by
+                    // ~60pt (run 48286900190). Top/bottom keep the safe
+                    // area (small there, and the vertical fit is proven).
                     .padding(EdgeInsets(
                         top: max(10, geo.safeAreaInsets.top),
-                        leading: max(16, geo.safeAreaInsets.leading),
+                        leading: 16,
                         bottom: max(10, geo.safeAreaInsets.bottom),
-                        trailing: max(16, geo.safeAreaInsets.trailing)))
+                        trailing: 16))
                 }
             }
             .navigationDestination(for: Route.self) { route in
@@ -153,6 +160,7 @@ struct ContentView: View {
         .frame(width: 300)
         .background(Color.white.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 18))
+        .accessibilityIdentifier("home-sideboard")
     }
 
     /// Package B daily row: challenge, gift, wheel. Every card shows its

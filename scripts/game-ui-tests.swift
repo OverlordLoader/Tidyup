@@ -680,6 +680,15 @@ final class GameFlowUITests: XCTestCase {
         for index in 0..<3 {
             XCTAssertTrue(app.buttons["cabinet-bottle-\(index)"].isHittable)
         }
+        // Regression (run 48286900190): the parked doors overlapped the
+        // sideboard by ~60pt — the right door's wood and knob sat under
+        // the Daily/Gift cards. With the doors open, both must clear it.
+        let sideboard = container("home-sideboard")
+        XCTAssertTrue(sideboard.waitForExistence(timeout: 10))
+        for door in app.buttons["Close cabinet doors"].allElementsBoundByIndex {
+            XCTAssertLessThanOrEqual(door.frame.maxX, sideboard.frame.minX)
+            XCTAssertGreaterThanOrEqual(door.frame.minX, 0)
+        }
         capture("cabinet-startup")
     }
 

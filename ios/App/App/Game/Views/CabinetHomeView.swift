@@ -134,7 +134,7 @@ struct CabinetBottle: View {
 
     private struct Wobble: Equatable { var angle: CGFloat = 0; var lift: CGFloat = 0 }
 
-    private let width: CGFloat = 58
+    private let width: CGFloat = 52
     private let bodyHeight: CGFloat = 104
     private let layerHeight: CGFloat = 23.5
 
@@ -148,7 +148,7 @@ struct CabinetBottle: View {
                 // Shadow on the shelf plank.
                 Ellipse()
                     .fill(Color.black.opacity(0.4))
-                    .frame(width: 50, height: 9)
+                    .frame(width: 44, height: 9)
                     .offset(y: 2)
                 VStack(spacing: 0) {
                     // Cork stopper.
@@ -157,12 +157,12 @@ struct CabinetBottle: View {
                             .fill(LinearGradient(
                                 colors: [Color(hex: 0xD9B380), Color(hex: 0xA67C4A)],
                                 startPoint: .top, endPoint: .bottom))
-                            .frame(width: 24, height: 14)
+                            .frame(width: 22, height: 14)
                         VStack(spacing: 3) {
                             Rectangle().fill(Color.black.opacity(0.18)).frame(height: 1)
                             Rectangle().fill(Color.black.opacity(0.18)).frame(height: 1)
                         }
-                        .frame(width: 22)
+                        .frame(width: 20)
                     }
                     // Glass body.
                     ZStack(alignment: .bottom) {
@@ -179,7 +179,7 @@ struct CabinetBottle: View {
                                     .frame(height: layerHeight)
                             }
                         }
-                        .frame(width: 42, height: CGFloat(colors.count) * layerHeight,
+                        .frame(width: 36, height: CGFloat(colors.count) * layerHeight,
                                alignment: .bottom)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.bottom, 5)
@@ -190,7 +190,7 @@ struct CabinetBottle: View {
                         // (5pt inset + layers) above the glass bottom.
                         Ellipse()
                             .fill(Color.white.opacity(0.35))
-                            .frame(width: 42, height: 6)
+                            .frame(width: 36, height: 6)
                             .offset(y: -(CGFloat(colors.count) * layerHeight) - 2)
                         // One symbol per liquid layer.
                         VStack(spacing: 0) {
@@ -202,7 +202,7 @@ struct CabinetBottle: View {
                                 .frame(height: layerHeight)
                             }
                         }
-                        .frame(width: 42, height: CGFloat(colors.count) * layerHeight,
+                        .frame(width: 36, height: CGFloat(colors.count) * layerHeight,
                                alignment: .bottom)
                         .padding(.bottom, 5)
                         .padding(.horizontal, 5)
@@ -210,9 +210,9 @@ struct CabinetBottle: View {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(Color.white.opacity(0.28))
                             .frame(width: 6, height: 68)
-                            .offset(x: -15, y: -8)
+                            .offset(x: -13, y: -8)
                     }
-                    .frame(width: 52, height: bodyHeight)
+                    .frame(width: 46, height: bodyHeight)
                 }
             }
             .frame(width: width, height: 118)
@@ -249,7 +249,7 @@ struct CabinetShelf: View {
     /// Three half-filled bottles, distinct colors per bottle.
     private let bottleSets = [[0, 1], [4, 5], [8, 9]]
 
-    private let compartmentWidth: CGFloat = 230
+    private let compartmentWidth: CGFloat = 200
     private let compartmentHeight: CGFloat = 150
 
     var body: some View {
@@ -277,7 +277,7 @@ struct CabinetShelf: View {
             // Bottles on the plank.
             VStack(spacing: 0) {
                 Spacer(minLength: 10)
-                HStack(alignment: .bottom, spacing: 14) {
+                HStack(alignment: .bottom, spacing: 12) {
                     ForEach(bottleSets.indices, id: \.self) { i in
                         CabinetBottle(colors: bottleSets[i])
                             .accessibilityIdentifier("cabinet-bottle-\(i)")
@@ -297,9 +297,9 @@ struct CabinetShelf: View {
             }
             // Sliding double doors, parked over the flanking wood when open.
             HStack(spacing: 0) {
-                cabinetDoor
+                cabinetDoor(knobLeading: false)
                     .offset(x: doorsOpen ? -(doorWidth + 2) : 0)
-                cabinetDoor
+                cabinetDoor(knobLeading: true)
                     .offset(x: doorsOpen ? doorWidth + 2 : 0)
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: doorsOpen)
@@ -307,7 +307,10 @@ struct CabinetShelf: View {
         .frame(width: compartmentWidth, height: compartmentHeight)
     }
 
-    private var cabinetDoor: some View {
+    /// One of the double doors. The knob sits on the inner (meeting)
+    /// edge, as on a real double door: `knobLeading` is true for the
+    /// right door, false for the left.
+    private func cabinetDoor(knobLeading: Bool) -> some View {
         Button {
             SoundManager.shared.play(.click)
             Haptics.tap()
@@ -335,6 +338,9 @@ struct CabinetShelf: View {
                         startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 12, height: 12)
                     .shadow(color: .black.opacity(0.4), radius: 1, x: 0, y: 1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: knobLeading ? .leading : .trailing)
+                    .padding(.horizontal, 14)
             }
             .frame(width: compartmentWidth / 2, height: compartmentHeight)
         }
