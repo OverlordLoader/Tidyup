@@ -401,10 +401,11 @@ struct GameView: View {
 
     // MARK: - Landscape geometry
 
-    /// The side panel's fixed width and the HUD's fixed height. The board
-    /// gets everything else.
+    /// The side panel's fixed width and the HUD's fixed height. The HUD's
+    /// content is 44pt buttons + 8pt of top padding, so 52pt exactly.
+    /// The board gets everything else.
     private static let sidePanelWidth: CGFloat = 320
-    private static let hudHeight: CGFloat = 60
+    private static let hudHeight: CGFloat = 52
 
     /// The board's sub-rect inside the full screen, in scene (y-up)
     /// coordinates. The side panel takes the trailing share and the HUD

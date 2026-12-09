@@ -21,7 +21,7 @@ struct GameSidePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     if engine.deadEnd && !deadEndDismissed {
                         deadEndCard
                     }
@@ -29,12 +29,11 @@ struct GameSidePanel: View {
                         hintCard(hintText)
                     }
                     economyRow
-                    levelRow
-                    streakAndUnlock
+                    progressCard
                     boosterGrid
                     questSlot
                 }
-                .padding(10)
+                .padding(8)
             }
         }
         .background(Color(hex: 0x241640))
@@ -62,10 +61,12 @@ struct GameSidePanel: View {
         }
     }
 
-    /// Compact level + XP progress (the home screen's LevelProgressView
-    /// carries 40pt of horizontal padding that does not fit a 320pt panel).
-    private var levelRow: some View {
-        VStack(spacing: 4) {
+    /// Level, XP, streak, and next unlock in one card: the panel is only
+    /// ~320pt tall in landscape, so the progress hook shares one card
+    /// instead of three. All values are real MetaStore data: a level-up
+    /// pays coins + one Magic Pour, +5 gems every 5th level.
+    private var progressCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "flask.fill")
                     .foregroundColor(Color(hex: 0xFF8A00))
@@ -82,16 +83,6 @@ struct GameSidePanel: View {
             ProgressView(value: Double(meta.xpIntoLevel),
                          total: Double(meta.xpNeededForNextLevel))
                 .tint(Color(hex: 0xFFD60A))
-        }
-        .padding(10)
-        .background(Color.white.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-    }
-
-    /// Win streak plus the next level-up reward, both real MetaStore data:
-    /// a level-up pays coins + one Magic Pour, +5 gems every 5th level.
-    private var streakAndUnlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "flame.fill")
                     .foregroundColor(Color(hex: 0xFF8A00))
@@ -109,7 +100,7 @@ struct GameSidePanel: View {
                 .foregroundColor(.white.opacity(0.85))
                 .accessibilityIdentifier("next-unlock")
         }
-        .padding(10)
+        .padding(8)
         .background(Color.white.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -163,7 +154,7 @@ struct GameSidePanel: View {
                         .lineLimit(1)
                 }
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 54)
+                .frame(maxWidth: .infinity, minHeight: 48)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .opacity(disabled ? 0.45 : 1)
@@ -191,7 +182,7 @@ struct GameSidePanel: View {
                 Text("Shop").font(.caption2.bold())
             }
             .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(Color(hex: 0xFF8A00).opacity(0.85))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
@@ -218,7 +209,7 @@ struct GameSidePanel: View {
                 .foregroundColor(.white.opacity(0.7))
                 .accessibilityIdentifier("quest-slot-empty")
         }
-        .padding(10)
+        .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(
             RoundedRectangle(cornerRadius: 14)

@@ -55,6 +55,9 @@ final class GameFlowUITests: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "-tidyup.store.magicPour", "2"]
         app.launch()
+        // Landscape lane: the app locks to landscape; pin the simulator
+        // there so every capture and frame assertion is landscape.
+        XCUIDevice.shared.orientation = .landscapeLeft
     }
 
     private func ready(_ element: XCUIElement, seconds: Double = 15) {
@@ -67,6 +70,94 @@ final class GameFlowUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func testLandscapeGameplayLayout() throws {
+        // Runs second (alphabetical), before the journey test wins level 1:
+        // fresh economy (Coins 0, Level 1, starter stock). Nothing here
+        // wins a level or spends coins or boosters, so the journey test's
+        // expectations still hold afterward.
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "50"]
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        ready(app.buttons["Play"])
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+
+        // Orientation lock: asking for portrait must not rotate the app.
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertGreaterThan(app.frame.width, app.frame.height,
+                             "portrait rotation must not take on a landscape-locked app")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        ready(app.buttons["Play"])
+
+        app.buttons["Play"].tap()
+        ready(app.buttons["level-1"])
+        app.buttons["level-1"].tap()
+        ready(app.buttons["tube-0"])
+
+        // The side panel is live during play: economy, streak, level/XP,
+        // next unlock, and the five stocked booster counts.
+        let panel = app.otherElements["side-panel"]
+        XCTAssertTrue(panel.exists)
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
+        XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
+        XCTAssertTrue(app.staticTexts["next-unlock"].label.contains("Level 2"))
+        XCTAssertEqual(app.buttons["booster-undo"].value as? String, "10 boosters")
+        XCTAssertEqual(app.buttons["booster-hint"].value as? String, "5 boosters")
+        XCTAssertEqual(app.buttons["booster-shuffle"].value as? String, "3 boosters")
+        XCTAssertEqual(app.buttons["booster-extraBottle"].value as? String, "3 boosters")
+        XCTAssertEqual(app.buttons["booster-magicPour"].value as? String, "2 boosters")
+
+        // The quest slot is a clearly-marked empty container — no fake
+        // quest data — and it is on screen, not scrolled away.
+        let questSlot = app.otherElements["quest-slot"]
+        XCTAssertTrue(questSlot.exists)
+        XCTAssertTrue(questSlot.isHittable)
+        XCTAssertEqual(app.staticTexts["quest-slot-empty"].label,
+                       "No quests yet — new recipes are on the way.")
+
+        // Every tube is tappable, inside the app, left of the panel, and
+        // never overlapping another tube or the panel.
+        let freshBoard = LevelGenerator.generate(index: 0).tubes
+        var frames: [CGRect] = []
+        for index in 0..<freshBoard.count {
+            let button = app.buttons["tube-\(index)"]
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertTrue(app.frame.contains(button.frame))
+            XCTAssertLessThanOrEqual(button.frame.maxX, panel.frame.minX)
+            for other in frames { XCTAssertFalse(other.intersects(button.frame)) }
+            frames.append(button.frame)
+        }
+
+        // Realistic mid-run state for the fun check: two pours in, board
+        // dense and colorful, panel alive — then Restart (free) returns
+        // the fresh board so the journey test still starts clean.
+        let solution = try XCTUnwrap(magicPourSolution(freshBoard))
+        for move in solution.prefix(2) {
+            ready(app.buttons["tube-\(move.from)"])
+            app.buttons["tube-\(move.from)"].tap()
+            app.buttons["tube-\(move.to)"].tap()
+        }
+        ready(app.buttons["tube-0"])
+        capture("landscape-midrun")
+        app.buttons["Restart"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertEqual(app.buttons["tube-0"].label, uiTubeLabel(freshBoard[0], index: 0))
+
+        // Booster shop opens from the panel and renders in landscape.
+        app.buttons["booster-shop-button"].tap()
+        XCTAssertTrue(app.staticTexts["Booster Shop"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["buy-undo-3"].exists)
+        capture("booster-shop-landscape")
+        app.buttons["Done"].tap()
+        ready(app.buttons["tube-0"])
+
+        app.buttons["Back to levels"].tap()
+        ready(app.buttons["level-2"])
     }
 
     func testPlayMagicUndoRelaunchWinNextAndLevels() throws {
@@ -250,6 +341,16 @@ final class GameFlowUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["dead-end-title"].waitForExistence(timeout: 15))
         capture("dead-end-banner")
+        // Landscape: the banner lives in the side panel — inside its
+        // frame, never over the board or another tube.
+        let panel = app.otherElements["side-panel"]
+        let banner = app.otherElements["dead-end-banner"]
+        XCTAssertTrue(panel.exists)
+        XCTAssertGreaterThanOrEqual(banner.frame.minX, panel.frame.minX - 1)
+        XCTAssertLessThanOrEqual(banner.frame.maxX, panel.frame.maxX + 1)
+        for index in 0..<freshBoard.count {
+            XCTAssertFalse(banner.frame.intersects(app.buttons["tube-\(index)"].frame))
+        }
         let undoBefore = stockValue(app.buttons["booster-undo"])
         XCTAssertGreaterThan(undoBefore, 0)
         app.buttons["dead-end-undo"].tap()
@@ -468,11 +569,15 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Level 50"].exists)
         let count = LevelGenerator.generate(index: 49).tubes.count
         var frames: [CGRect] = []
+        let panel = app.otherElements["side-panel"]
+        XCTAssertTrue(panel.exists)
         for index in 0..<count {
             let button = app.buttons["tube-\(index)"]
             XCTAssertTrue(button.isHittable)
             XCTAssertGreaterThanOrEqual(button.frame.width, 44)
             XCTAssertTrue(app.frame.contains(button.frame))
+            // Landscape: every tube stays left of the side panel.
+            XCTAssertLessThanOrEqual(button.frame.maxX, panel.frame.minX)
             for other in frames { XCTAssertFalse(other.intersects(button.frame)) }
             frames.append(button.frame)
         }

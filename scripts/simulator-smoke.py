@@ -6,6 +6,7 @@ artifact runs on a compatible Mac simulator, not on an iPhone or Windows.
 import json
 import os
 import plistlib
+import struct
 import subprocess
 import sys
 import time
@@ -16,6 +17,16 @@ OUTPUT = Path("simulator-output")
 
 def run(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT)
+
+
+def png_dimensions(path):
+    """Width/height from a PNG IHDR chunk (no image library needed)."""
+    with path.open("rb") as file:
+        header = file.read(33)
+    if header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+        raise RuntimeError(f"Not a PNG file: {path}")
+    width, height = struct.unpack(">II", header[16:24])
+    return width, height
 
 
 def main():
@@ -44,7 +55,10 @@ def main():
                       for d in entries if d.get("isAvailable") and d["name"].startswith("iPhone")]
         if not candidates:
             raise RuntimeError("No installed iPhone simulator runtime")
-        device = next((d for d in candidates if d["state"] == "Booted"), candidates[0])
+        # Landscape lane: the iPhone 16 Pro is the capture device. Prefer a
+        # booted one, then a 16 Pro, then any available iPhone.
+        candidates.sort(key=lambda d: (d["name"] != "iPhone 16 Pro", d["state"] != "Booted"))
+        device = candidates[0]
         device_id = device["udid"]
         if device["state"] != "Booted":
             run("xcrun", "simctl", "boot", device_id)
@@ -58,10 +72,16 @@ def main():
         proof["fixture"] = "fresh simulator, ads disabled, two initial boosters"
         time.sleep(8)
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "startup.png"))
-        proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
+        # The app locks to landscape: the startup capture must be wider than
+        # tall, or the orientation lock did not take.
+        shot_w, shot_h = png_dimensions(OUTPUT / "startup.png")
+        if shot_w <= shot_h:
+            raise RuntimeError(f"Startup screenshot is portrait ({shot_w}x{shot_h}); landscape lock failed")
+        proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"],
+                     orientation="landscape", startup_pixels=f"{shot_w}x{shot_h}")
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
                        check=True, timeout=720)
-        proof["ui_flow"] = "passed: magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
+        proof["ui_flow"] = "passed: landscape layout/panel/quest slot/orientation lock, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/App.app\n"
