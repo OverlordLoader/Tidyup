@@ -268,18 +268,20 @@ struct DailyWheelView: View {
                             .font(.title2)
                     )
             }
+            // The accessibility modifiers live on the ZStack (the wheel
+            // itself), not the GeometryReader: a GeometryReader is
+            // transparent to the accessibility tree, so .combine +
+            // identifier on it produced no element at all (run
+            // 48344231396: container("bonus-wheel") never existed).
+            // The Spin button is a sibling, not a child, so combining
+            // the prize labels loses nothing.
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("bonus-wheel")
+            .accessibilityLabel("Bonus wheel, 8 prizes")
             .frame(width: size, height: size)
             .position(x: geo.size.width / 2, y: size / 2)
         }
         .frame(height: 320)
-        // .combine BEFORE .accessibilityIdentifier (same propagation as
-        // the gift cells): the prize labels have no identifiers of their
-        // own, so an identifier-first order lets each surface under
-        // "bonus-wheel". The Spin button is a sibling, not a child, so
-        // combining loses nothing.
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("bonus-wheel")
-        .accessibilityLabel("Bonus wheel, 8 prizes")
     }
 
     private func prizeSuffix(_ i: Int) -> String {

@@ -53,6 +53,10 @@ struct GameSidePanel: View {
                 .frame(width: 228)
                 .padding(6)
             }
+            // DIAGNOSTIC identifiers (run 48344231396): the panel reads
+            // 302 wide with content ending at ~806; these pin down
+            // whether the ScrollView or the content VStack is the 302.
+            .accessibilityIdentifier("side-panel-scroll")
         }
         .background(parchment)
         .accessibilityIdentifier("side-panel")
