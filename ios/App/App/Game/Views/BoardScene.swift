@@ -22,6 +22,21 @@ final class BoardScene: SKScene {
     private var tubeW: CGFloat = 68
     private var segH: CGFloat = 46
 
+    /// The board's sub-rect inside the scene, in scene (y-up) coordinates.
+    /// Landscape: the play area left of the side panel, below the HUD.
+    /// Nil keeps the old full-screen portrait layout.
+    var playRect: CGRect?
+
+    /// Re-lay out for a new play rect (rotation / safe-area change). A
+    /// rebuild mid-animation waits for the queue to drain first.
+    func updatePlayRect(_ rect: CGRect?) {
+        guard rect != playRect else { return }
+        playRect = rect
+        guard view != nil else { return }
+        if animating { needsLayout = true }
+        else { rebuildScene() }
+    }
+
     init(size: CGSize, engine: GameEngine) {
         self.engine = engine
         super.init(size: size)
@@ -108,7 +123,7 @@ final class BoardScene: SKScene {
     private func buildBoard() {
         guard let engine else { return }
         let n = engine.tubes.count
-        let layout = BoardLayout(size: size, count: n)
+        let layout = BoardLayout(size: size, count: n, playRect: playRect)
         let w = layout.width
         let s = layout.segmentHeight
         tubeW = w

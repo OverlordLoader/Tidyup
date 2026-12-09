@@ -88,10 +88,33 @@ struct BoardLayout {
     let positions: [CGPoint]
 
     init(size: CGSize, count: Int) {
-        let columns = count <= 4 ? count : (count <= 6 ? 3 : (count <= 8 ? 4 : 5))
+        self.init(size: size, count: count, playRect: nil)
+    }
+
+    /// Landscape layout: `playRect` is the board's sub-rect inside `size`,
+    /// in the same y-up coordinate space (the side panel and HUD live
+    /// outside it). With a play rect the board goes wide — column counts
+    /// are chosen to maximize tube size, preferring a balanced one- or
+    /// two-row spread over the portrait stack. Without one the portrait
+    /// math is unchanged (full-width grid, 240pt vertical reserve).
+    init(size: CGSize, count: Int, playRect: CGRect?) {
+        let rect: CGRect
+        if let playRect {
+            rect = playRect
+        } else {
+            rect = CGRect(x: 0, y: 120, width: size.width,
+                          height: max(1, size.height - 240))
+        }
+        let availableWidth = max(1, rect.width - (playRect == nil ? 40 : 32))
+        let availableHeight = max(1, rect.height - (playRect == nil ? 0 : 16))
+        let columns: Int
+        if playRect == nil {
+            columns = count <= 4 ? count : (count <= 6 ? 3 : (count <= 8 ? 4 : 5))
+        } else {
+            columns = Self.wideColumns(count: count, availableWidth: availableWidth,
+                                       availableHeight: availableHeight)
+        }
         let rows = (count + columns - 1) / columns
-        let availableWidth = max(1, size.width - 40)
-        let availableHeight = max(1, size.height - 240)
         let horizontal = availableWidth / (CGFloat(columns) * 68 + CGFloat(columns - 1) * 20)
         let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
             / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
@@ -106,15 +129,43 @@ struct BoardLayout {
         let gapY = 30 * scale
         let height = segmentHeight * CGFloat(tubeCapacity) + 30
         let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY
-        let top = 120 + availableHeight / 2 + gridHeight / 2
+        let top = rect.midY + gridHeight / 2
         positions = (0..<count).map { index in
             let row = index / columns
             let column = index % columns
             let inRow = min(columns, count - row * columns)
             let rowWidth = CGFloat(inRow) * width + CGFloat(inRow - 1) * gapX
-            return CGPoint(x: size.width / 2 - rowWidth / 2 + CGFloat(column) * (width + gapX) + width / 2,
+            return CGPoint(x: rect.midX - rowWidth / 2 + CGFloat(column) * (width + gapX) + width / 2,
                            y: top - CGFloat(row) * (height + gapY) - height)
         }
+    }
+
+    /// Wide-board column search: the column count that makes tubes biggest.
+    /// Ties break toward a balanced last row (no lone tube stranded on a
+    /// second row), then toward more columns (a wider spread).
+    private static func wideColumns(count: Int, availableWidth: CGFloat,
+                                    availableHeight: CGFloat) -> Int {
+        guard count > 4 else { return count }
+        var bestColumns = count
+        var bestScale: CGFloat = -1
+        var bestShortfall = Int.max
+        for columns in 1...count {
+            let rows = (count + columns - 1) / columns
+            let horizontal = availableWidth / (CGFloat(columns) * 68 + CGFloat(columns - 1) * 20)
+            let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
+                / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
+            let scale = min(1, horizontal, vertical)
+            let inLastRow = count - (rows - 1) * columns
+            let shortfall = columns - inLastRow
+            if scale > bestScale + 1e-9
+                || (abs(scale - bestScale) <= 1e-9 && (shortfall < bestShortfall
+                    || (shortfall == bestShortfall && columns > bestColumns))) {
+                bestScale = scale
+                bestColumns = columns
+                bestShortfall = shortfall
+            }
+        }
+        return bestColumns
     }
 }
 
