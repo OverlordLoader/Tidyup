@@ -29,6 +29,13 @@ struct GameSidePanel: View {
     private let sage = CabinetTheme.honeyOak.sageColor
 
     var body: some View {
+        // The width is set HERE on the VStack itself, not only on the
+        // GameSidePanel wrapper in GameView: the wrapper's
+        // .frame(minWidth:maxWidth:) + .clipped() left the panel reading
+        // 302pt (run 48383288823), because the "side-panel" AX element
+        // is this VStack and its width comes from its own content, not
+        // from the wrapper's frame. Capping this VStack at 240 is what
+        // actually bounds it.
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
@@ -60,6 +67,7 @@ struct GameSidePanel: View {
             // as side-panel). Never remove it for a layout experiment.
             .frame(width: 240)
         }
+        .frame(width: 240)
         .background(parchment)
         .accessibilityIdentifier("side-panel")
         // A plain VStack is not an accessibility element on its own, so
