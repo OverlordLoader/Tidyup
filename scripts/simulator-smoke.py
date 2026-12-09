@@ -61,7 +61,7 @@ def main():
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
                        check=True, timeout=720)
-        proof["ui_flow"] = "passed: magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon"
+        proof["ui_flow"] = "passed: magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/App.app\n"

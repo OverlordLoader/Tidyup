@@ -151,6 +151,124 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["level-2"])
     }
 
+    func testZDailyChallengeGiftAndWheel() throws {
+        // Runs last (alphabetical): the journey test already won level 1
+        // (75 coins, level 2, 100/200 XP) and the retention test verified it.
+        app.terminate()
+        app.launch()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
+        XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 2")
+
+        // The daily board is deterministic from the UTC-date seed — the same
+        // seed DailyStore uses (dayNumber * golden ratio + 0xD411CAFE).
+        let dayNumber = Int(Date().timeIntervalSince1970 / 86400)
+        let seed = UInt64(dayNumber) &* 0x9E3779B97F4A7C15 &+ 0xD411_CAFE
+        let def = LevelGenerator.generateDaily(seed: seed)
+        XCTAssertEqual(def.tubes.count, 6)
+        let solution = try XCTUnwrap(magicPourSolution(def.tubes, nodeLimit: 100_000, depthLimit: 128))
+
+        app.buttons["daily-challenge"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["daily-title"].exists)
+        capture("daily-board-before")
+        for (offset, move) in solution.enumerated() {
+            ready(app.buttons["tube-\(move.from)"])
+            app.buttons["tube-\(move.from)"].tap()
+            app.buttons["tube-\(move.to)"].tap()
+            if offset == 1 {
+                // Realistic mid-run state for the fun check: dense, colorful,
+                // several tubes part-filled — never a sparse empty board.
+                capture("daily-board-midrun")
+            }
+        }
+        XCTAssertTrue(app.staticTexts["Daily Complete!"].waitForExistence(timeout: 15))
+        // Daily win pays 30 coins + 50 XP (no level-up at 100 -> 150/200 XP).
+        XCTAssertEqual(app.staticTexts["win-reward"].label, "+30 coins, +50 XP")
+        XCTAssertTrue(app.buttons["share-daily-result"].exists)
+        capture("daily-win")
+        app.buttons["Levels"].tap()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 105")
+        XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
+        XCTAssertTrue(app.buttons["daily-challenge"].label.contains("completed"))
+
+        // Replaying today's daily pays nothing the second time.
+        app.buttons["daily-challenge"].tap()
+        ready(app.buttons["tube-0"])
+        for move in solution {
+            ready(app.buttons["tube-\(move.from)"])
+            app.buttons["tube-\(move.from)"].tap()
+            app.buttons["tube-\(move.to)"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["Daily Complete!"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["daily-replay-note"].exists)
+        XCTAssertFalse(app.staticTexts["win-reward"].exists)
+        app.buttons["Levels"].tap()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 105")
+
+        // Daily gift: day 1 pays 30 coins; a second claim the same day is refused.
+        app.buttons["daily-gift"].tap()
+        ready(app.buttons["claim-gift"])
+        capture("daily-gift")
+        app.buttons["claim-gift"].tap()
+        XCTAssertTrue(app.staticTexts["gift-claimed"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 135")
+        app.buttons["daily-gift"].tap()
+        ready(app.buttons["Done"])
+        XCTAssertTrue(app.staticTexts["gift-claimed"].exists)
+        XCTAssertFalse(app.buttons["claim-gift"].exists)
+        capture("daily-gift-claimed")
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
+
+        // Bonus wheel: streak is 1, so tier-0 prizes apply; every segment
+        // pays coins, so the coin delta must be one of the tier-0 values.
+        app.buttons["bonus-wheel"].tap()
+        ready(app.buttons["spin-wheel"])
+        capture("bonus-wheel")
+        app.buttons["spin-wheel"].tap()
+        XCTAssertTrue(app.staticTexts["wheel-result"].waitForExistence(timeout: 15))
+        let resultLabel = app.staticTexts["wheel-result"].label
+        let wonCoins = Int(resultLabel.split(separator: " ").first(where: { $0.hasPrefix("+") })?.dropFirst() ?? "") ?? -1
+        XCTAssertTrue([20, 25, 30, 35, 40, 45, 50].contains(wonCoins), "wheel paid \(wonCoins)")
+        capture("wheel-result")
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins \(135 + wonCoins)")
+        // A second spin the same day is refused, including after relaunch.
+        app.buttons["bonus-wheel"].tap()
+        ready(app.buttons["Done"])
+        XCTAssertFalse(app.buttons["spin-wheel"].isEnabled)
+        XCTAssertTrue(app.staticTexts["wheel-spun-today"].exists)
+        app.buttons["Done"].tap()
+        app.terminate()
+        app.launch()
+        ready(app.buttons["Play"])
+        XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins \(135 + wonCoins)")
+        app.buttons["bonus-wheel"].tap()
+        ready(app.buttons["Done"])
+        XCTAssertFalse(app.buttons["spin-wheel"].isEnabled)
+        XCTAssertTrue(app.staticTexts["wheel-spun-today"].exists)
+        app.buttons["Done"].tap()
+
+        // Stats carry the daily-challenge streak (own counter, distinct from
+        // the ladder daily streak).
+        ready(app.buttons["Play"])
+        app.buttons["Stats"].tap()
+        ready(app.buttons["Done"])
+        XCTAssertEqual(app.staticTexts["stat-daily-challenge-streak"].label, "1")
+        XCTAssertEqual(app.staticTexts["stat-best-daily-challenge-streak"].label, "1")
+        XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
+        capture("stats-daily")
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
+    }
+
     func testFinalLevelLayoutAndTouchTargets() throws {
         app.terminate()
         app.launchArguments += ["-tidyup.unlocked", "50"]
