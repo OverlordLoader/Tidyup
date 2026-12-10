@@ -16,36 +16,39 @@ struct LevelSelectView: View {
     var body: some View {
         ZStack {
             CabinetBackground()
-            ScrollView {
-                VStack(spacing: 14) {
-                    HStack(spacing: 16) {
-                        CurrencyHUD(meta: meta)
-                        Spacer()
-                        HStack(spacing: 6) {
-                            Image(systemName: "star.fill").foregroundColor(.yellow)
-                            Text("\(progress.totalStars) / \(LevelGenerator.totalLevels * 3)")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                        }
+            VStack(spacing: 0) {
+                // Header (Package C-L follow-up): the header row must
+                // NOT live inside the ScrollView — scroll content renders
+                // from the very top of the window, under the translucent
+                // navigation bar, so the system back button sat on top of
+                // the Coins pill, and 44pt of top padding on the scroll
+                // content did NOT clear it (run 48449546586 attempt 2
+                // still failed the overlap assertion). As fixed content
+                // above the ScrollView, the row is laid out below the bar
+                // by the safe area, and it stays visible while the grid
+                // scrolls.
+                HStack(spacing: 16) {
+                    CurrencyHUD(meta: meta)
+                    Spacer()
+                    HStack(spacing: 6) {
+                        Image(systemName: "star.fill").foregroundColor(.yellow)
+                        Text("\(progress.totalStars) / \(LevelGenerator.totalLevels * 3)")
+                            .font(.headline)
+                            .foregroundColor(.white)
                     }
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+                ScrollView {
                     LazyVGrid(columns: columns, spacing: 10) {
                         ForEach(0..<LevelGenerator.totalLevels, id: \.self) { i in
                             levelCell(i)
                         }
                     }
+                    .padding(.horizontal)
+                    .padding(.bottom, 12)
                 }
-                .padding(.horizontal)
-                // Header clearance (Package C-L follow-up): this
-                // ScrollView's content renders from the very top of the
-                // window, under the translucent navigation bar — the
-                // header row measured y 5–30pt, inside the 0–32pt
-                // compact-landscape bar band, so the system back button
-                // sat on top of the Coins pill. 44pt of top padding
-                // puts the row below the bar (12pt clear); the grid
-                // below just scrolls. If the content is ever inset
-                // normally instead, this is only extra top margin.
-                .padding(.top, 44)
-                .padding(.bottom, 12)
             }
         }
         .navigationTitle("Levels")

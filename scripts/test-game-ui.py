@@ -101,18 +101,26 @@ def main():
     evidence = ROOT / "simulator-output"
     evidence.mkdir(exist_ok=True)
     with (evidence / "ui-test.log").open("w", encoding="utf-8") as log:
-        subprocess.run([
+        # check=False on purpose: the attachment export below must run
+        # even when tests fail (run 48449546586: the export never ran,
+        # so the failing level-select screenshot stayed trapped inside
+        # the xcresult and the artifact had no ui-screenshots/). The
+        # test failure is re-raised after the export, so the run still
+        # fails; an export failure still fails the run too.
+        test_result = subprocess.run([
             "xcodebuild", "test", "-project", str(project), "-scheme", "Review",
             "-destination", f"platform=iOS Simulator,id={args.device}",
             "-derivedDataPath", str(OUTPUT / "build"), "-jobs", "2",
             "-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=NO",
             "-resultBundlePath", str(evidence / "GameFlow.xcresult"),
-        ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
+        ], stdout=log, stderr=subprocess.STDOUT, check=False, timeout=900)
         subprocess.run([
             "xcrun", "xcresulttool", "export", "attachments",
             "--path", str(evidence / "GameFlow.xcresult"),
             "--output-path", str(evidence / "ui-screenshots"),
         ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+        if test_result.returncode != 0:
+            raise subprocess.CalledProcessError(test_result.returncode, test_result.args)
 
 
 if __name__ == "__main__":

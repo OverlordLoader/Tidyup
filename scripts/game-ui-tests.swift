@@ -889,8 +889,10 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(navBack.waitForExistence(timeout: 5), "nav back button missing")
         let coinsBalance = app.staticTexts["coins-balance"]
         XCTAssertTrue(coinsBalance.exists, "coins balance missing")
+        // Frames in the message: if this ever fails again, the log
+        // shows exactly which rects intersect instead of guessing.
         XCTAssertFalse(navBack.frame.intersects(coinsBalance.frame),
-                       "Back button overlaps the Coins pill")
+                       "Back button overlaps the Coins pill — back \(navBack.frame), coins \(coinsBalance.frame), nav-bar buttons: \(app.navigationBars.buttons.count), coins-balance matches: \(app.staticTexts.matching(identifier: \"coins-balance\").count)")
         var firstRow: [CGRect] = []
         for i in 1...8 {
             let button = app.buttons["level-\(i)"]
