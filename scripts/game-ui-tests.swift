@@ -239,8 +239,19 @@ final class GameFlowUITests: XCTestCase {
         // landing in it (early pixels: move phase, tilted bottle, no
         // stream; mid pixels: return phase, nearly upright, no stream).
         // The 5-burst below fires back-to-back from 0.10s, so requests
-        // land ~0.10/0.33/0.56/0.79/1.02s and the 0.33s/0.56s requests
-        // have pixels inside the transfer window.
+        // land ~0.10/0.28/0.46/0.64/0.82s and the early requests have
+        // pixels inside the transfer window. The burst uses FULL-FRAME
+        // captures, not app-window ones: round 2 proved the pour is
+        // in flight (stream-1 pixels 0.41-0.57s after the tap, bottle
+        // at full 49 deg tilt at pour position) but the stream itself
+        // was not in the visible frame — zero orange pixels above
+        // y=1960 in the whole app-window crop. The fixture's first
+        // move pours tube-1 -> tube-4, so the source mouth and the
+        // short stream arc sit at the crop's right edge (the target
+        // tube is cut off there). The full 2622x1206 frame shows the
+        // whole board, so a rendering stream cannot hide at the edge;
+        // if it is still absent there, the stream is not rendering
+        // and the bug is in PourAnimator, not the capture.
         // The second move is the fixture's completing move: catchGlow
         // captures the shelf glow at its peak (~0.9s after the dest
         // tap — pour ends ~0.6s, glow peaks 0.85-1.2s). The old
@@ -255,11 +266,11 @@ final class GameFlowUITests: XCTestCase {
             self.app.buttons["tube-\(move.to)"].tap()
             if catchStream {
                 Thread.sleep(forTimeInterval: 0.10)
-                self.capture("pour-stream-1")
-                self.capture("pour-stream-2")
-                self.capture("pour-stream-3")
-                self.capture("pour-stream-4")
-                self.capture("pour-stream-5")
+                self.captureFullFrame("pour-stream-full-1")
+                self.captureFullFrame("pour-stream-full-2")
+                self.captureFullFrame("pour-stream-full-3")
+                self.captureFullFrame("pour-stream-full-4")
+                self.captureFullFrame("pour-stream-full-5")
                 Thread.sleep(forTimeInterval: 0.5)
             } else if catchGlow {
                 // Glow peak, not detection: the pour ends ~0.6s after
