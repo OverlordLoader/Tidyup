@@ -824,6 +824,18 @@ final class GameFlowUITests: XCTestCase {
         // with the picker never appearing). Done exists only while
         // the sheet is open, same signal the gift sheet uses below.
         ready(app.buttons["Done"])
+        // Wait for the store request to finish before scrolling:
+        // while products are loading, the List's rows change height
+        // and the "Retry loading store" row appears, which re-renders
+        // the List and resets the scroll offset — swipes made during
+        // the load never stick, so the Display section stays below
+        // the fold no matter how many swipes reveal() makes (runs
+        // 48460083802, 48465385183: 9 swipes, picker never appeared).
+        // "Retry loading store" shows only once loading is done.
+        // Best-effort: if products load successfully it never appears
+        // and we proceed after the timeout — the List is stable then
+        // either way.
+        _ = app.buttons["Retry loading store"].waitForExistence(timeout: 15)
         // Force the List to settle/scroll before checking: the picker can
         // exist transiently while the sheet is still presenting (reveal()
         // then sees it and never scrolls), only to be virtualized away by
