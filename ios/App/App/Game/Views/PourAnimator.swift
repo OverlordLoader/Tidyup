@@ -81,12 +81,25 @@ final class PourAnimator {
             },
             .wait(forDuration: moveDur),
             // Transfer: continuous stream, both volumes moving together.
-            .run { [weak self] in
+            // NOTE (stream fix, Dec 10): these blocks MUST capture self
+            // strongly. BoardScene.animatePour creates this animator as a
+            // local and nothing else retains it; the scene retains the
+            // sequence, the sequence retains its blocks, and the blocks
+            // are the animator's only lifeline. The old `[weak self]`
+            // captures let the animator deallocate the moment animatePour
+            // returned — before the first frame — so beginStream,
+            // renderTransfer, updateStream, and the pour sound silently
+            // never ran, while tilt/move/return still worked because they
+            // go through `from` (owned by the scene). There is no retain
+            // cycle: scene -> sequence -> blocks -> animator, and the
+            // animator's scene reference is weak; when the sequence
+            // finishes, the scene releases it and the animator goes away.
+            .run {
                 SoundManager.shared.play(.pour)
-                self?.beginStream(color: color)
+                self.beginStream(color: color)
             },
-            .customAction(withDuration: transferDur) { [weak self, weak from, weak to] _, elapsed in
-                guard let self, let from, let to else { return }
+            .customAction(withDuration: transferDur) { [weak from, weak to] _, elapsed in
+                guard let from, let to else { return }
                 let p = min(1, max(0, elapsed / CGFloat(transferDur)))
                 self.renderTransfer(progress: p, move: move,
                                     from: from, to: to,
@@ -94,8 +107,8 @@ final class PourAnimator {
                                     palette: palette)
                 self.updateStream(from: from, to: to, color: color)
             },
-            .run { [weak self, weak from, weak to] in
-                self?.endStream()
+            .run { [weak from, weak to] in
+                self.endStream()
                 guard let from, let to else { return }
                 from.render(sourceAfter, palette: palette)
                 to.render(targetAfter, palette: palette)
