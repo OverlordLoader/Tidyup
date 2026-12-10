@@ -433,21 +433,24 @@ final class BoardScene: SKScene {
 
     /// Subtle shelf glow under the completed bottle (Claude #21): a
     /// soft gold halo on the bottle's named contact shadow, fading out
-    /// over ~1s. Ship cork + chime + shelf glow only — label and
+    /// over ~2s. Ship cork + chime + shelf glow only — label and
     /// shimmer are settings-gated, not default (Claude D4).
+    /// Strengthened slightly (alpha 0.65, hold 0.8s) after the first
+    /// proof still showed no halo: the old 0.5/0.35s glow was too faint
+    /// to read in a still.
     private func glowShelf(under index: Int) {
         guard let shadow = childNode(withName: "shelf-glow-\(index)") as? SKSpriteNode else { return }
         let glow = SKSpriteNode(texture: NodeTextures.softCircle,
                                 color: UIColor(hex: CabinetTheme.honeyOak.warmLight),
-                                size: CGSize(width: tubeW * 1.8, height: 30))
+                                size: CGSize(width: tubeW * 1.8, height: 36))
         glow.colorBlendFactor = 1
         glow.alpha = 0
         glow.position = shadow.position
         glow.zPosition = -0.5
         addChild(glow)
         glow.run(.sequence([
-            .fadeAlpha(to: 0.5, duration: 0.25),
-            .wait(forDuration: 0.35),
+            .fadeAlpha(to: 0.65, duration: 0.25),
+            .wait(forDuration: 0.8),
             .fadeAlpha(to: 0, duration: 0.5),
             .removeFromParent(),
         ]))

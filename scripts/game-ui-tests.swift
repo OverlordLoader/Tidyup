@@ -231,22 +231,43 @@ final class GameFlowUITests: XCTestCase {
         // One move: tap source, tap destination, then settle — the pour
         // is ~0.9s and the tube buttons are disabled while the engine
         // is busy, so tapping the next move too early drops it. The
-        // first move also catches the stream mid-flight (step 1):
-        // lift (0.12s) + move (0.18s) put the transfer at ~0.3-0.64s
-        // for a 1-2 unit move — but app.screenshot() itself takes
-        // ~0.3s to return, so a single 0.5s-delayed capture lands
-        // after the pour (all tubes upright). The burst below fires
-        // from 0.15s so one request lands inside the transfer window.
-        let playMove: (PourMove, Bool) -> Void = { [self] move, catchStream in
+        // first move also catches the stream mid-flight (step 1): lift
+        // (0.12s) + move (0.18s) put the transfer at ~0.3-0.64s for a
+        // 1-2 unit move — but app.screenshot() itself takes ~0.23s to
+        // return and the pixel time lags the request by ~0.1-0.25s, so
+        // the old 3-burst straddled the ~0.34s transfer window without
+        // landing in it (early pixels: move phase, tilted bottle, no
+        // stream; mid pixels: return phase, nearly upright, no stream).
+        // The 5-burst below fires back-to-back from 0.10s, so requests
+        // land ~0.10/0.33/0.56/0.79/1.02s and the 0.33s/0.56s requests
+        // have pixels inside the transfer window.
+        // The second move is the fixture's completing move: catchGlow
+        // captures the shelf glow at its peak (~0.9s after the dest
+        // tap — pour ends ~0.6s, glow peaks 0.85-1.2s). The old
+        // detection-time glow capture missed by ~2.8s: the burst +
+        // sleeps + ready() + midrun/panel captures + anyComplete()
+        // query put detection ~4.5s after the tap, while the glow is
+        // gone by ~1.7s (measured: plank under the corked bottle 95.8
+        // vs 94.8-97.6 under neighbours — no halo in the still).
+        let playMove: (PourMove, Bool, Bool) -> Void = { [self] move, catchStream, catchGlow in
             self.ready(self.app.buttons["tube-\(move.from)"])
             self.app.buttons["tube-\(move.from)"].tap()
             self.app.buttons["tube-\(move.to)"].tap()
             if catchStream {
-                Thread.sleep(forTimeInterval: 0.15)
-                self.capture("pour-midstream-early")
-                self.capture("pour-midstream-mid")
-                self.capture("pour-midstream-late")
+                Thread.sleep(forTimeInterval: 0.10)
+                self.capture("pour-stream-1")
+                self.capture("pour-stream-2")
+                self.capture("pour-stream-3")
+                self.capture("pour-stream-4")
+                self.capture("pour-stream-5")
                 Thread.sleep(forTimeInterval: 0.5)
+            } else if catchGlow {
+                // Glow peak, not detection: the pour ends ~0.6s after
+                // the tap and the glow (fade 0.25s, hold 0.8s) is at
+                // full alpha 0.85-1.65s. Settle stays 1.2s total.
+                Thread.sleep(forTimeInterval: 0.9)
+                self.capture("completed-bottle-glow-peak")
+                Thread.sleep(forTimeInterval: 0.3)
             } else {
                 Thread.sleep(forTimeInterval: 1.2)
             }
@@ -258,7 +279,7 @@ final class GameFlowUITests: XCTestCase {
                 self.app.buttons["tube-\($0)"].label.contains(", complete")
             })
         }
-        for (i, move) in solution.prefix(2).enumerated() { playMove(move, i == 0) }
+        for (i, move) in solution.prefix(2).enumerated() { playMove(move, i == 0, i == 1) }
         ready(app.buttons["tube-0"])
         capture("landscape-midrun")
         // Full-frame probe (Package C-L): the app-window capture above
@@ -267,10 +288,12 @@ final class GameFlowUITests: XCTestCase {
         captureFullFrame("panel-fullframe")
         var completedBottle = false
         if anyComplete() {
-            // The shelf glow peaks ~0.25-0.6s after the pour ends and
-            // is gone by ~1.1s — so the glow capture fires AT detection,
-            // before the 2s cork wait below (which is for the cork +
-            // seamless-liquid shot, by which time the glow is gone).
+            // The real glow proof is the peak capture inside playMove
+            // (move 2, ~0.9s after the tap). This detection-time one
+            // is best-effort only: detection lands ~4.5s after the tap
+            // and the glow is gone by ~1.9s, so it will be a plain
+            // corked bottle. The 2s wait below is for the cork +
+            // seamless-liquid shot.
             capture("completed-bottle-glow")
             Thread.sleep(forTimeInterval: 2)
             capture("completed-bottle")
@@ -278,7 +301,7 @@ final class GameFlowUITests: XCTestCase {
             completedBottle = true
         } else {
             for move in solution.dropFirst(2).prefix(8) {
-                playMove(move, false)
+                playMove(move, false, false)
                 if anyComplete() {
                     capture("completed-bottle-glow")
                     Thread.sleep(forTimeInterval: 2)
