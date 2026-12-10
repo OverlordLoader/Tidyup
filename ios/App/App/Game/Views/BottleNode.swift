@@ -104,8 +104,15 @@ enum LiquidRenderer {
         return tex
     }
 
-    /// Liquid geometry, shared with BottleNode: the chamber starts 13pt
-    /// above the bottle base and one unit is `segH` tall. `originY` is
+    /// Glass/liquid inset as a fraction of the bottle width (Claude #1):
+    /// the old ±13pt constants made the liquid 42% of a 45pt bottle.
+    /// At 14% the interior stays ~72% of the bottle at every scale
+    /// (level 50: 32.4pt wide instead of 19pt), floored at 4pt so the
+    /// glass edge never vanishes on the smallest bottles.
+    static func inset(for tubeW: CGFloat) -> CGFloat { max(4, tubeW * 0.14) }
+
+    /// Liquid geometry, shared with BottleNode: the chamber starts one
+    /// inset above the bottle base and one unit is `segH` tall. `originY` is
     /// the surface height — children are built relative to it, so the
     /// layer can pivot on the surface when the bottle tilts (the surface
     /// stays ~horizontal in world coordinates; see BottleNode.setTilt).
@@ -113,11 +120,12 @@ enum LiquidRenderer {
                       palette: [GameColor], mode: ColorAssistanceMode,
                       originY: CGFloat) -> SKNode {
         let node = SKNode()
-        let x = -tubeW / 2 + 13
-        let w = tubeW - 26
+        let inset = Self.inset(for: tubeW)
+        let x = -tubeW / 2 + inset
+        let w = tubeW - 2 * inset
         let totalUnits = runs.reduce(0) { $0 + $1.units }
         let totalHeight = totalUnits * segH
-        var y: CGFloat = 13
+        var y: CGFloat = inset
         for run in runs {
             let h = run.units * segH
             guard h > 0.01 else { continue }
@@ -150,23 +158,27 @@ enum LiquidRenderer {
         // Curved highlighted meniscus on the top surface only: a bright
         // light-color cap flush with the surface, plus a thin white gloss
         // cap. The old 15pt ellipse bulged above the surface and read as
-        // a bubble; this sits on the surface instead.
+        // a bubble; this sits on the surface instead. The ellipse height
+        // is a fraction of the liquid width (Claude #1): a fixed 8pt
+        // height on a 19pt-wide level-50 column was a bulge.
         let topColor = palette[top.colorId % palette.count]
-        let surface = SKShapeNode(ellipseOf: CGSize(width: w - 6, height: 8))
-        surface.position = CGPoint(x: 0, y: -4)
+        let meniscusH = max(3, (w - 6) * 0.22)
+        let surface = SKShapeNode(ellipseOf: CGSize(width: w - 6, height: meniscusH))
+        surface.position = CGPoint(x: 0, y: -meniscusH / 2)
         surface.fillColor = topColor.lightSK
         surface.strokeColor = .clear
         surface.alpha = 0.95
         node.addChild(surface)
-        let gloss = SKShapeNode(ellipseOf: CGSize(width: (w - 6) * 0.7, height: 3))
-        gloss.position = CGPoint(x: 0, y: -2)
+        let glossH = max(2, meniscusH * 0.375)
+        let gloss = SKShapeNode(ellipseOf: CGSize(width: (w - 6) * 0.7, height: glossH))
+        gloss.position = CGPoint(x: 0, y: -glossH / 2)
         gloss.fillColor = UIColor(white: 1, alpha: 0.75)
         gloss.strokeColor = .clear
         node.addChild(gloss)
         // Color Assistance: one SMALL glyph per color run, centered in
         // the run — never the old large white symbols in capsules.
         if mode.showsSymbols {
-            var runY: CGFloat = 13
+            var runY: CGFloat = inset
             for run in runs {
                 let h = run.units * segH
                 if h > 0.01 {
@@ -182,7 +194,11 @@ enum LiquidRenderer {
     private static func addSymbol(for colorId: Int, color: GameColor, centerY: CGFloat,
                                   tubeW: CGFloat, segH: CGFloat, to node: SKNode) {
         let symbol = ColorCatalog.symbol(for: colorId)
-        let size = min(segH * 0.34, (tubeW - 26) * 0.34)
+        // Floored at ~11pt (Claude #2): at level 50 the proportional
+        // size was 6.5pt — not a usable accessibility affordance.
+        // The floor fits: the smallest unit is 29.2pt tall and the
+        // liquid 32.4pt wide, so an 11pt glyph never overflows its run.
+        let size = max(11, min(segH * 0.34, (tubeW - 2 * Self.inset(for: tubeW)) * 0.34))
         let rect = CGRect(x: -size / 2, y: centerY - size / 2, width: size, height: size)
         if symbol == .crescent {
             let moon = SKShapeNode(path: symbol.path(in: rect))
@@ -294,7 +310,8 @@ final class BottleNode: SKNode {
                          startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
         glassPath.closeSubpath()
         let glass = SKShapeNode(path: glassPath)
-        glass.fillColor = UIColor(white: 1, alpha: 0.10)
+        glass.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
+            .withAlphaComponent(0.10)
         glass.strokeColor = UIColor(white: 1, alpha: 0.75)
         glass.lineWidth = 2.5
         glass.zPosition = 10
@@ -310,14 +327,19 @@ final class BottleNode: SKNode {
         mouth.zPosition = 12
         addChild(mouth)
 
-        // Glass front: specular streaks down the left side.
-        let stripe = SKShapeNode(rect: CGRect(x: -w / 2 + 10, y: 16, width: 6, height: h - 40),
+        // Glass front: specular streaks down the left side. Positions
+        // and widths are fractions of tubeW (Claude #3): at tubeW 45
+        // the old absolute offsets put the glint dead center on the
+        // liquid and the right streak inside the liquid's right edge.
+        let stripe = SKShapeNode(rect: CGRect(x: -w / 2 + w * 0.15, y: 16,
+                                              width: max(3, w * 0.09), height: h - 40),
                                  cornerRadius: 3)
         stripe.fillColor = UIColor(white: 1, alpha: 0.20)
         stripe.strokeColor = .clear
         stripe.zPosition = 11
         addChild(stripe)
-        let glint = SKShapeNode(rect: CGRect(x: -w / 2 + 20, y: h - 70, width: 3, height: 44),
+        let glint = SKShapeNode(rect: CGRect(x: -w / 2 + w * 0.30, y: h - 70,
+                                             width: max(2, w * 0.045), height: 44),
                                 cornerRadius: 1.5)
         glint.fillColor = UIColor(white: 1, alpha: 0.35)
         glint.strokeColor = .clear
@@ -325,7 +347,8 @@ final class BottleNode: SKNode {
         addChild(glint)
         // Fainter streak down the right side, so the glass reads as a
         // rounded volume rather than a flat pane.
-        let rightStreak = SKShapeNode(rect: CGRect(x: w / 2 - 14, y: 24, width: 2, height: h - 60),
+        let rightStreak = SKShapeNode(rect: CGRect(x: w / 2 - w * 0.21, y: 24,
+                                                   width: max(1.5, w * 0.03), height: h - 60),
                                       cornerRadius: 1)
         rightStreak.fillColor = UIColor(white: 1, alpha: 0.22)
         rightStreak.strokeColor = .clear
@@ -333,12 +356,14 @@ final class BottleNode: SKNode {
         addChild(rightStreak)
 
         // Liquids, clipped to the true interior shape: the body interior
-        // (rounded) plus the neck interior above it.
+        // (rounded) plus the neck interior above it. The mask insets
+        // with the same proportional inset as the liquid (Claude #1).
         crop = SKCropNode()
+        let inset = LiquidRenderer.inset(for: w)
         let maskPath = CGMutablePath()
         maskPath.addRoundedRect(
-            in: CGRect(x: -w / 2 + 11, y: 11, width: w - 22, height: neckBaseY - 11),
-            cornerWidth: (w - 22) * 0.22, cornerHeight: (w - 22) * 0.22)
+            in: CGRect(x: -w / 2 + inset, y: inset, width: w - 2 * inset, height: neckBaseY - inset),
+            cornerWidth: (w - 2 * inset) * 0.22, cornerHeight: (w - 2 * inset) * 0.22)
         maskPath.addRect(CGRect(x: -neckW / 2 + 4, y: neckBaseY - 4,
                                 width: neckW - 8, height: neckTopY - neckBaseY + 4))
         let mask = SKShapeNode(path: maskPath)
@@ -364,7 +389,7 @@ final class BottleNode: SKNode {
     func renderRuns(_ runs: [LiquidRenderer.Run], palette: [GameColor]) {
         let merged = LiquidRenderer.merged(runs)
         let totalUnits = merged.reduce(0) { $0 + $1.units }
-        let surfaceY = 13 + totalUnits * segH
+        let surfaceY = LiquidRenderer.inset(for: tubeW) + totalUnits * segH
         liquidLayer.removeAllChildren()
         liquidLayer.position = CGPoint(x: 0, y: surfaceY)
         let mode = DisplaySettings.shared.colorAssistance

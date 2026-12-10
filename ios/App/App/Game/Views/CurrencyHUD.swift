@@ -8,10 +8,13 @@ import SwiftUI
 struct CurrencyHUD: View {
     enum Variant { case standard, parchment }
     var variant: Variant = .standard
+    /// Compact chips for the 240pt gameplay panel (Claude D3): one
+    /// row of coins + gems + stars must fit 228pt of content width.
+    var compact: Bool = false
     @ObservedObject var meta: MetaStore
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: compact ? 8 : 12) {
             chip(icon: "circle.fill", color: .yellow,
                  label: "Coins", value: meta.coins, id: "coins-balance")
             chip(icon: "diamond.fill", color: Color(hex: 0x7DD3FC),
@@ -20,19 +23,19 @@ struct CurrencyHUD: View {
     }
 
     private func chip(icon: String, color: Color, label: String, value: Int, id: String) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: compact ? 4 : 6) {
             Image(systemName: icon)
                 .foregroundColor(color)
-                .font(.caption)
+                .font(compact ? .caption2 : .caption)
             Text("\(label) \(value)")
-                .font(.subheadline.bold())
-                .foregroundColor(variant == .parchment ? Color(hex: 0xFFF2DD) : .white)
+                .font(compact ? .caption.bold() : .subheadline.bold())
+                .foregroundColor(variant == .parchment ? CabinetTheme.honeyOak.ivoryTextColor : .white)
                 .accessibilityIdentifier(id)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, compact ? 8 : 12)
+        .padding(.vertical, compact ? 6 : 8)
         .background(variant == .parchment
-                    ? Color(hex: 0x67412B)
+                    ? CabinetTheme.honeyOak.walnutColor
                     : Color.white.opacity(0.12))
         .clipShape(Capsule())
     }

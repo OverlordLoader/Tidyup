@@ -49,7 +49,10 @@ final class PourAnimator {
         let dir: CGFloat = to.position.x > from.position.x ? -1 : 1
         let home = from.homePosition
         let pourX = (from.position.x + to.position.x) / 2
-        let pourY = home.y + 64
+        // Hover above the HIGHER of the two homes (Claude #18): a
+        // bottom-row -> top-row pour used the source's home only and
+        // hovered ~147pt below the destination mouth, pouring upward.
+        let pourY = max(home.y, to.homePosition.y) + 64
         let color = palette[move.color % palette.count].skColor
 
         // The pour consumes the selection: drop the glow, cancel the lift
@@ -59,8 +62,12 @@ final class PourAnimator {
 
         let sequence = SKAction.sequence([
             // Lift: rise slightly and start tilting toward the target.
+            // The source rides above its neighbours (Claude #16): all
+            // bottles sit at zPosition 0, so a lower-index source was
+            // drawn beneath every bottle it travelled over.
             .run { [weak from] in
                 guard let from else { return }
+                from.zPosition = 15
                 from.setTilt(0.35 * dir, duration: liftDur)
                 from.run(.moveTo(y: home.y + 14, duration: liftDur), withKey: "pourlift")
             },
@@ -96,11 +103,12 @@ final class PourAnimator {
                 SoundManager.shared.play(.pop)
                 Haptics.pour()
             },
-            // Return: back home, untilt.
+            // Return: back home, untilt, back to the shared z-plane.
             .run { [weak from] in
                 guard let from else { return }
                 from.removeAction(forKey: "pourlift")
                 from.removeAction(forKey: "pourmove")
+                from.zPosition = 0
                 from.untilt(duration: returnDur)
                 from.run(.move(to: home, duration: returnDur), withKey: "pourreturn")
             },
@@ -156,11 +164,14 @@ final class PourAnimator {
         guard let scene, let streamNode, let glossNode else { return }
         let start = from.convert(CGPoint(x: 0, y: from.tubeH), to: scene)
         let end = to.convert(CGPoint(x: 0, y: to.tubeH), to: scene)
+        // The control point biases toward the target (Claude #17): 40pt
+        // above both mouths arced the stream upward like a fountain —
+        // the source mouth already sits above the target mouth.
         let path = CGMutablePath()
         path.move(to: start)
         path.addQuadCurve(to: end,
                           control: CGPoint(x: (start.x + end.x) / 2,
-                                           y: max(start.y, end.y) + 40))
+                                           y: min(start.y, end.y) + 20))
         streamNode.path = path
         glossNode.path = path
     }

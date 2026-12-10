@@ -140,7 +140,10 @@ final class GameFlowUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         ready(app.buttons["Play"])
 
-        app.buttons["Play"].tap()
+        // Play goes straight to the next unplayed level (Claude #9);
+        // this test wants level 1 on a 50-unlocked simulator, so it
+        // enters through the demoted Levels control instead.
+        app.buttons["levels"].tap()
         ready(app.buttons["level-1"])
         app.buttons["level-1"].tap()
         ready(app.buttons["tube-0"])
@@ -281,9 +284,8 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
         XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
         capture("home-hud")
+        // Play goes straight to level 1 on a fresh simulator (Claude #9).
         app.buttons["Play"].tap()
-        ready(app.buttons["level-1"])
-        app.buttons["level-1"].tap()
         let tube = app.buttons["tube-0"]
         ready(tube)
         capture("level-1-before")
@@ -316,8 +318,6 @@ final class GameFlowUITests: XCTestCase {
         app.launch()
         ready(app.buttons["Play"])
         app.buttons["Play"].tap()
-        ready(app.buttons["level-1"])
-        app.buttons["level-1"].tap()
         ready(tube)
         XCTAssertEqual(app.buttons["tube-\(first.from)"].label, savedSource)
         XCTAssertEqual(app.buttons["tube-\(first.to)"].label, savedDestination)
@@ -389,7 +389,9 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
         XCTAssertEqual(app.staticTexts["player-level"].label, "Level 2")
-        app.buttons["Play"].tap()
+        // The level grid lives behind the demoted Levels control now
+        // (Claude #9); Play would go straight to level 2's game.
+        app.buttons["levels"].tap()
         ready(app.buttons["level-2"])
         let starsText = app.staticTexts
             .matching(NSPredicate(format: "label CONTAINS '/ 150'")).firstMatch.label
@@ -449,7 +451,9 @@ final class GameFlowUITests: XCTestCase {
         guard let witness else { XCTFail("No dead-end witness found on levels 29-36"); return }
         let freshBoard = LevelGenerator.generate(index: witness.level).tubes
         let levelButton = "level-\(witness.level + 1)"
-        app.buttons["Play"].tap()
+        // Enter through the demoted Levels control (Claude #9): Play
+        // would go straight to level 50's game on this simulator.
+        app.buttons["levels"].tap()
         if !app.buttons[levelButton].isHittable { app.swipeUp() }
         ready(app.buttons[levelButton])
         app.buttons[levelButton].tap()
@@ -732,7 +736,8 @@ final class GameFlowUITests: XCTestCase {
 
         // The cabinet: a small brass plaque, not a giant flat title.
         XCTAssertEqual(app.staticTexts["cabinet-plaque"].label, "Tidy Up!")
-        // Economy + progress live on the sideboard, compact, upper area.
+        // Economy lives in the corner chip now (Claude #10), progress
+        // on the sideboard — both compact, upper area.
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
         XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
@@ -872,7 +877,8 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
 
         // Level select: 8 columns, all 50 levels, no cell overlaps.
-        app.buttons["Play"].tap()
+        // Entered through the demoted Levels control (Claude #9).
+        app.buttons["levels"].tap()
         ready(app.buttons["level-1"])
         capture("level-select-landscape")
         var firstRow: [CGRect] = []
@@ -935,7 +941,10 @@ final class GameFlowUITests: XCTestCase {
         app.launchArguments += ["-tidyup.unlocked", "50"]
         app.launch()
         ready(app.buttons["Play"])
-        app.buttons["Play"].tap()
+        // Entered through the demoted Levels control (Claude #9):
+        // Play would go straight to level 50's game here, and this
+        // test wants the grid to prove the level-50 button exists.
+        app.buttons["levels"].tap()
         if !app.buttons["level-50"].isHittable { app.swipeUp() }
         ready(app.buttons["level-50"])
         app.buttons["level-50"].tap()

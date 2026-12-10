@@ -50,6 +50,15 @@ struct ContentView: View {
                         leading: 16,
                         bottom: max(10, geo.safeAreaInsets.bottom),
                         trailing: 8))
+                    // Currency demotion (Claude #10): the economy is a
+                    // compact corner chip, not the sideboard's first
+                    // item. It floats over the sideboard's top strip
+                    // (the sideboard's content starts 44pt down).
+                    CurrencyHUD(meta: meta)
+                        .padding(.top, 12)
+                        .padding(.trailing, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: .topTrailing)
                 }
             }
             .navigationDestination(for: Route.self) { route in
@@ -93,16 +102,21 @@ struct ContentView: View {
         VStack(spacing: 12) {
             BrassPlaque()
             CabinetShelf()
+            // Width-capped (Claude #7): the sign's label ZStack used to
+            // stretch to the ~500pt column and render ~2.6x wider than
+            // the 192pt shelf above it. At 280pt it reads as a button
+            // under the cabinet, not a banner.
             WoodSignButton(
                 title: "Play",
-                subtitle: "Continue · Level \(meta.playerLevel) · \(progress.totalStars)★"
+                subtitle: "Continue · Level \(progress.unlocked) · \(progress.totalStars)★"
             ) {
                 SoundManager.shared.play(.click)
                 Haptics.tap()
-                path.append(.levels)
+                path.append(.game(progress.unlocked - 1))
             }
             .accessibilityIdentifier("Play")
             .accessibilityLabel("Play")
+            .frame(maxWidth: 280)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
@@ -113,7 +127,6 @@ struct ContentView: View {
     private var sideboardColumn: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
-                CurrencyHUD(meta: meta)
                 LevelProgressView(meta: meta)
                 HStack(spacing: 6) {
                     Image(systemName: "star.fill")
@@ -159,8 +172,29 @@ struct ContentView: View {
                     }
                     .accessibilityLabel("Settings")
                 }
+                // Level select, demoted to a secondary control
+                // (Claude #9): Play now goes straight to the next
+                // unplayed level; the grid lives here instead.
+                Button {
+                    SoundManager.shared.play(.click)
+                    Haptics.tap()
+                    path.append(.levels)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.grid.3x3")
+                        Text("Browse all levels")
+                    }
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.85))
+                }
+                .accessibilityIdentifier("levels")
+                .accessibilityLabel("Levels")
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            // Clearance for the CurrencyHUD corner chip floating over
+            // the sideboard's top strip (Claude #10).
+            .padding(.top, 44)
         }
         .frame(width: 330)
         .background(Color(hex: 0x2A1A0C).opacity(0.55))

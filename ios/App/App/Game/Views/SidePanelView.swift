@@ -92,21 +92,24 @@ struct GameSidePanel: View {
 
     // MARK: - Economy, level, streak, next unlock
 
-    /// Two rows at 240pt: the currency chips, then the stars pill.
-    /// One row no longer fits "Coins 0" + "Gems 0" + stars.
+    /// One compact row at 240pt (Claude D3): the old two rows (currency
+    /// chips, then a stars pill) plus the progress card spent five
+    /// economy readouts on screen during play. Coins + gems + stars now
+    /// share a single row; identifiers and labels are unchanged, and
+    /// the freed ~40pt pulls the quest slot up above the fold.
     private var economyRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CurrencyHUD(variant: .parchment, meta: meta)
+        HStack(spacing: 6) {
+            CurrencyHUD(variant: .parchment, compact: true, meta: meta)
             HStack(spacing: 4) {
                 Image(systemName: "star.fill")
                     .foregroundColor(Color(hex: 0xFFD60A))
-                    .font(.caption)
+                    .font(.caption2)
                 Text("\(progress.totalStars)")
-                    .font(.subheadline.bold())
+                    .font(.caption.bold())
                     .foregroundColor(ivoryText)
                     .accessibilityIdentifier("stars-balance")
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .background(walnut)
             .clipShape(Capsule())

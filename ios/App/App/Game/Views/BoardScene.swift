@@ -102,7 +102,7 @@ final class BoardScene: SKScene {
         }
 
         // Warm overhead light from the top center.
-        let light = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: 0xFFB85C),
+        let light = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: theme.warmLight),
                                  size: CGSize(width: size.width * 1.2, height: size.height * 0.9))
         light.colorBlendFactor = 1
         light.alpha = 0.16
@@ -190,14 +190,33 @@ final class BoardScene: SKScene {
     /// the board.
     private func buildShelves(layout: BoardLayout, tubeWidth: CGFloat) {
         let theme = CabinetTheme.honeyOak
-        let rows = Dictionary(grouping: layout.positions, by: { round($0.y) })
+        let rows = Dictionary(grouping: layout.positions.enumerated(),
+                              by: { round($0.element.y) })
+        // Side stiles need the plank extremes across rows.
+        var topPlankTop: CGFloat = -.greatestFiniteMagnitude
+        var bottomPlankBottom: CGFloat = .greatestFiniteMagnitude
         for (_, rowPositions) in rows {
-            guard let rowY = rowPositions.first?.y else { continue }
-            let minX = (rowPositions.map(\.x).min() ?? 0) - tubeWidth / 2
-            let maxX = (rowPositions.map(\.x).max() ?? 0) + tubeWidth / 2
-            let centerX = (minX + maxX) / 2
-            let plankW = maxX - minX + 20
+            guard let rowY = rowPositions.first?.element.y else { continue }
+            let minX = (rowPositions.map(\.element.x).min() ?? 0) - tubeWidth / 2
+            let maxX = (rowPositions.map(\.element.x).max() ?? 0) + tubeWidth / 2
+            // The plank spans the cabinet, not just its bottles
+            // (Claude #14): the old plank was exactly as wide as the
+            // bottles on it and read as a floating board. Rows are
+            // centered on playRect.midX (BoardLayout), so a playRect-wide
+            // plank is centered too. Without a play rect (portrait
+            // fallback) keep the bottle-span plank.
+            let plankW: CGFloat
+            let centerX: CGFloat
+            if let pr = playRect, pr.width > 0 {
+                plankW = pr.width
+                centerX = pr.midX
+            } else {
+                plankW = maxX - minX + 20
+                centerX = (minX + maxX) / 2
+            }
             let plankTop = rowY - 3
+            topPlankTop = max(topPlankTop, plankTop)
+            bottomPlankBottom = min(bottomPlankBottom, plankTop - 14)
             // Shadow cast onto the cabinet wall, behind and below the plank.
             let wallShadow = SKSpriteNode(color: UIColor.black.withAlphaComponent(0.25),
                                           size: CGSize(width: plankW + 6, height: 10))
@@ -222,20 +241,37 @@ final class BoardScene: SKScene {
             // Darker underside.
             let under = SKSpriteNode(
                 texture: NodeTextures.verticalGradient(
-                    top: UIColor(hex: theme.shelfBottom), bottom: UIColor(hex: 0x4A2C12)),
+                    top: UIColor(hex: theme.shelfBottom), bottom: UIColor(hex: theme.darkWalnut)),
                 size: CGSize(width: plankW, height: 7))
             under.position = CGPoint(x: centerX, y: plankTop - 10.5)
             under.zPosition = -2
             addChild(under)
             // Contact shadow under each bottle, on the shelf top.
-            for pos in rowPositions {
+            // Named per bottle (Claude #21) so the completion glow can
+            // find the shadow under a finished bottle.
+            for (i, pos) in rowPositions {
                 let shadow = SKSpriteNode(texture: NodeTextures.softCircle, color: .black,
                                           size: CGSize(width: tubeWidth * 0.9, height: 10))
                 shadow.colorBlendFactor = 1
                 shadow.alpha = 0.45
-                shadow.position = CGPoint(x: pos.x, y: plankTop - 4)
+                shadow.name = "shelf-glow-\(i)"
+                shadow.position = CGPoint(x: pos.element.x, y: plankTop - 4)
                 shadow.zPosition = -1
                 addChild(shadow)
+            }
+        }
+        // Side stiles: vertical strips at the playRect edges framing
+        // the puzzle, from the bottom plank's underside to the top
+        // plank's top. Without a play rect there is no frame to span.
+        if let pr = playRect, topPlankTop > bottomPlankBottom {
+            for sx in [pr.minX + 5, pr.maxX - 5] {
+                let stile = SKSpriteNode(
+                    texture: NodeTextures.verticalGradient(
+                        top: UIColor(hex: theme.walnut), bottom: UIColor(hex: theme.darkWalnut)),
+                    size: CGSize(width: 10, height: topPlankTop - bottomPlankBottom))
+                stile.position = CGPoint(x: sx, y: (topPlankTop + bottomPlankBottom) / 2)
+                stile.zPosition = -3
+                addChild(stile)
             }
         }
     }
@@ -391,7 +427,30 @@ final class BoardScene: SKScene {
     private func animateComplete(_ index: Int, completion: @escaping () -> Void) {
         guard index < tubeNodes.count else { completion(); return }
         CompletionEffect.play(on: tubeNodes[index], palette: palette)
+        glowShelf(under: index)
         run(.wait(forDuration: 0.4), completion: completion)
+    }
+
+    /// Subtle shelf glow under the completed bottle (Claude #21): a
+    /// soft gold halo on the bottle's named contact shadow, fading out
+    /// over ~1s. Ship cork + chime + shelf glow only — label and
+    /// shimmer are settings-gated, not default (Claude D4).
+    private func glowShelf(under index: Int) {
+        guard let shadow = childNode(withName: "shelf-glow-\(index)") as? SKSpriteNode else { return }
+        let glow = SKSpriteNode(texture: NodeTextures.softCircle,
+                                color: UIColor(hex: CabinetTheme.honeyOak.warmLight),
+                                size: CGSize(width: tubeW * 1.8, height: 30))
+        glow.colorBlendFactor = 1
+        glow.alpha = 0
+        glow.position = shadow.position
+        glow.zPosition = -0.5
+        addChild(glow)
+        glow.run(.sequence([
+            .fadeAlpha(to: 0.5, duration: 0.25),
+            .wait(forDuration: 0.35),
+            .fadeAlpha(to: 0, duration: 0.5),
+            .removeFromParent(),
+        ]))
     }
 
     private func animateIllegal(_ index: Int, completion: @escaping () -> Void) {

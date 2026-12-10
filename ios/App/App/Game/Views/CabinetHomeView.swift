@@ -15,10 +15,11 @@ import SwiftUI
 /// vignette so the edges sit back behind the cabinet furniture.
 struct CabinetBackground: View {
     var body: some View {
-        ZStack {
+        let theme = CabinetTheme.honeyOak
+        return ZStack {
             LinearGradient(
-                colors: [Color(hex: 0x4A2E17), Color(hex: 0x33200F),
-                         Color(hex: 0x241608)],
+                colors: [theme.backgroundTopColor, theme.backgroundMidColor,
+                         theme.backgroundBottomColor],
                 startPoint: .top, endPoint: .bottom)
             // Horizontal plank seams.
             VStack(spacing: 63) {
@@ -48,7 +49,7 @@ struct CabinetBackground: View {
             // Warm lantern light from the top center.
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(hex: 0xFFB85C).opacity(0.30), Color.clear]),
+                    theme.warmLightColor.opacity(0.30), Color.clear]),
                 center: .top, startRadius: 10, endRadius: 430)
             // Vignette: edges fall back.
             RadialGradient(
@@ -64,26 +65,27 @@ struct CabinetBackground: View {
 /// dark text on a brass gradient, with screw dots at each end.
 struct BrassPlaque: View {
     var body: some View {
-        ZStack {
+        let theme = CabinetTheme.honeyOak
+        return ZStack {
             RoundedRectangle(cornerRadius: 12)
                 .fill(LinearGradient(
-                    colors: [Color(hex: 0xF4D47C), Color(hex: 0xD9A441),
-                             Color(hex: 0x8C6A1F), Color(hex: 0xE9C25E)],
+                    colors: [theme.brassLightColor, theme.brassMidColor,
+                             theme.brassDeepColor, theme.brassPaleColor],
                     startPoint: .topLeading, endPoint: .bottomTrailing))
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color(hex: 0x6B4E12), lineWidth: 1.5)
+                .stroke(theme.brassDarkColor, lineWidth: 1.5)
             // Inner bevel line: a cheap depth cue on the brass.
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.white.opacity(0.30), lineWidth: 1)
                 .padding(2.5)
             Text("Tidy Up!")
                 .font(.system(size: 26, weight: .black, design: .rounded))
-                .foregroundColor(Color(hex: 0x3A2410))
+                .foregroundColor(theme.deepWoodColor)
                 .accessibilityIdentifier("cabinet-plaque")
             HStack {
-                Circle().fill(Color(hex: 0x6B4E12)).frame(width: 6, height: 6)
+                Circle().fill(theme.brassDarkColor).frame(width: 6, height: 6)
                 Spacer()
-                Circle().fill(Color(hex: 0x6B4E12)).frame(width: 6, height: 6)
+                Circle().fill(theme.brassDarkColor).frame(width: 6, height: 6)
             }
             .padding(.horizontal, 12)
         }
@@ -143,7 +145,8 @@ struct CabinetBottle: View {
     private let layerHeight: CGFloat = 23.5
 
     var body: some View {
-        Button {
+        let theme = CabinetTheme.honeyOak
+        return Button {
             SoundManager.shared.play(.click)
             Haptics.tap()
             wobbleTrigger += 1
@@ -159,7 +162,7 @@ struct CabinetBottle: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 5)
                             .fill(LinearGradient(
-                                colors: [Color(hex: 0xD9B380), Color(hex: 0xA67C4A)],
+                                colors: [theme.corkLightColor, theme.corkDarkColor],
                                 startPoint: .top, endPoint: .bottom))
                             .frame(width: 22, height: 14)
                         VStack(spacing: 3) {
@@ -176,7 +179,7 @@ struct CabinetBottle: View {
                     // Glass body.
                     ZStack(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: 14)
-                            .fill(Color.white.opacity(0.10))
+                            .fill(theme.glassTintColor.opacity(0.10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 14)
                                     .stroke(Color.white.opacity(0.45), lineWidth: 2))
@@ -278,18 +281,19 @@ struct CabinetShelf: View {
     private let compartmentHeight: CGFloat = 150
 
     var body: some View {
+        let theme = CabinetTheme.honeyOak
         let doorWidth = compartmentWidth / 2
-        ZStack {
+        return ZStack {
             // Inset interior: dark wood + warm glow behind the bottles.
             RoundedRectangle(cornerRadius: 16)
                 .fill(LinearGradient(
-                    colors: [Color(hex: 0x5A3A1E), Color(hex: 0x3A2410)],
+                    colors: [theme.shelfInteriorTopColor, theme.deepWoodColor],
                     startPoint: .top, endPoint: .bottom))
             RoundedRectangle(cornerRadius: 16)
                 .stroke(Color.black.opacity(0.35), lineWidth: 2)
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(hex: 0xFFB85C).opacity(0.22), Color.clear]),
+                    theme.warmLightColor.opacity(0.22), Color.clear]),
                 center: .center, startRadius: 10, endRadius: 130)
             // Vertical plank seams in the interior.
             HStack(spacing: 0) {
@@ -312,7 +316,7 @@ struct CabinetShelf: View {
                 ZStack(alignment: .top) {
                     RoundedRectangle(cornerRadius: 6)
                         .fill(LinearGradient(
-                            colors: [Color(hex: 0x9A6A35), Color(hex: 0x6B4423)],
+                            colors: [theme.plankLightColor, theme.plankDarkColor],
                             startPoint: .top, endPoint: .bottom))
                         .frame(height: 12)
                     Rectangle().fill(Color.white.opacity(0.25)).frame(height: 1)
@@ -336,7 +340,8 @@ struct CabinetShelf: View {
     /// edge, as on a real double door: `knobLeading` is true for the
     /// right door, false for the left.
     private func cabinetDoor(knobLeading: Bool) -> some View {
-        Button {
+        let theme = CabinetTheme.honeyOak
+        return Button {
             SoundManager.shared.play(.click)
             Haptics.tap()
             doorsOpen.toggle()
@@ -344,10 +349,10 @@ struct CabinetShelf: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(LinearGradient(
-                        colors: [Color(hex: 0x7A4A21), Color(hex: 0x4A2C12)],
+                        colors: [theme.doorTopColor, theme.darkWalnutColor],
                         startPoint: .top, endPoint: .bottom))
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color(hex: 0x2A1A0C), lineWidth: 2)
+                    .stroke(theme.edgeWoodColor, lineWidth: 2)
                 // Vertical grain.
                 HStack(spacing: 0) {
                     ForEach(0..<2, id: \.self) { _ in
@@ -359,7 +364,7 @@ struct CabinetShelf: View {
                 // Brass knob on the inner edge.
                 Circle()
                     .fill(LinearGradient(
-                        colors: [Color(hex: 0xF4D47C), Color(hex: 0x8C6A1F)],
+                        colors: [theme.brassLightColor, theme.brassDeepColor],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 12, height: 12)
                     .shadow(color: .black.opacity(0.4), radius: 1, x: 0, y: 1)
@@ -383,14 +388,15 @@ struct WoodSignButton: View {
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let theme = CabinetTheme.honeyOak
+        return Button(action: action) {
             ZStack {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(LinearGradient(
-                        colors: [Color(hex: 0x8A5A2B), Color(hex: 0x5C3413)],
+                        colors: [theme.signTopColor, theme.signBottomColor],
                         startPoint: .top, endPoint: .bottom))
                 RoundedRectangle(cornerRadius: 16)
-                    .stroke(Color(hex: 0x3A2410), lineWidth: 2)
+                    .stroke(theme.deepWoodColor, lineWidth: 2)
                 VStack(spacing: 2) {
                     Text(title)
                         .font(.system(size: 28, weight: .black, design: .rounded))
@@ -414,7 +420,7 @@ struct WoodSignButton: View {
                             .bottomLeading, .bottomTrailing][i]
                         Circle()
                             .fill(LinearGradient(
-                                colors: [Color(hex: 0xF4D47C), Color(hex: 0x8C6A1F)],
+                                colors: [theme.brassLightColor, theme.brassDeepColor],
                                 startPoint: .topLeading, endPoint: .bottomTrailing))
                             .frame(width: 7, height: 7)
                             .frame(maxWidth: .infinity, maxHeight: .infinity,

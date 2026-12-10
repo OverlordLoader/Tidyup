@@ -56,7 +56,7 @@ struct GameView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(hex: 0x35251E).ignoresSafeArea()
+                CabinetTheme.honeyOak.recessTopColor.ignoresSafeArea()
                 if let scene {
                     SpriteView(scene: scene)
                         .accessibilityHidden(true)
