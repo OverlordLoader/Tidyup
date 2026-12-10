@@ -255,7 +255,7 @@ final class BoardScene: SKScene {
                 shadow.colorBlendFactor = 1
                 shadow.alpha = 0.45
                 shadow.name = "shelf-glow-\(i)"
-                shadow.position = CGPoint(x: pos.element.x, y: plankTop - 4)
+                shadow.position = CGPoint(x: pos.x, y: plankTop - 4)
                 shadow.zPosition = -1
                 addChild(shadow)
             }
