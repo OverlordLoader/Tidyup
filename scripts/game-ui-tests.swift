@@ -816,6 +816,14 @@ final class GameFlowUITests: XCTestCase {
         // (store rows stay on top), so reveal() scrolls it into view
         // before asserting — a List virtualizes off-screen rows.
         app.buttons["Settings"].tap()
+        // Wait for the sheet to finish presenting before swiping:
+        // without this, the first swipe can land mid-animation and
+        // get eaten, and reveal()'s later swipes then never bring
+        // the Display section into the tree (run 48460083802 and
+        // run 48449546586 attempt 1 both failed here after 9 swipes
+        // with the picker never appearing). Done exists only while
+        // the sheet is open, same signal the gift sheet uses below.
+        ready(app.buttons["Done"])
         // Force the List to settle/scroll before checking: the picker can
         // exist transiently while the sheet is still presenting (reveal()
         // then sees it and never scrolls), only to be virtualized away by
