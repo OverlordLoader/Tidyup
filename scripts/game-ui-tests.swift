@@ -81,6 +81,24 @@ final class GameFlowUITests: XCTestCase {
         }
     }
 
+    /// Scroll a List by dragging the List element itself, slowly, with
+    /// explicit start/end points in the List's own coordinate space.
+    /// `app.swipeUp()` is unreliable on the Settings List in this
+    /// rotated-landscape setup: the failure-time AX tree of run
+    /// 48470915994 shows the List still at scroll offset 0 after 17
+    /// swipes (DISPLAY header at y 379.7, picker just below the fold),
+    /// while the passing run 48462841432 scrolled the same way — the
+    /// flick's direction flips between runs. A slow drag on the
+    /// CollectionView is explicit about where the touch starts and
+    /// where it goes, so it scrolls the same way every run. One drag
+    /// moves ~240pt, far more than the ~20–70pt the Display section
+    /// needs; callers loop it and check after each drag.
+    private func dragListDown(_ list: XCUIElement) {
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        start.press(forDuration: 0.3, thenDragTo: end)
+    }
+
     /// Container lookup that does not assume an element type. A SwiftUI
     /// container with .accessibilityElement(children: .contain) is
     /// exposed as a Group, not an Other, so app.otherElements misses it
@@ -813,54 +831,54 @@ final class GameFlowUITests: XCTestCase {
         // Display settings exist (step 1): Color Assistance picker +
         // Fast animations toggle. Read-only — nothing is toggled here.
         // The Display section sits at the bottom of the Settings List
-        // (store rows stay on top), so reveal() scrolls it into view
+        // (store rows stay on top), so the List is dragged down to it
         // before asserting — a List virtualizes off-screen rows.
         app.buttons["Settings"].tap()
-        // Wait for the sheet to finish presenting before swiping:
-        // without this, the first swipe can land mid-animation and
-        // get eaten, and reveal()'s later swipes then never bring
-        // the Display section into the tree (run 48460083802 and
-        // run 48449546586 attempt 1 both failed here after 9 swipes
-        // with the picker never appearing). Done exists only while
-        // the sheet is open, same signal the gift sheet uses below.
+        // Wait for the sheet to finish presenting before scrolling:
+        // without this, the first scroll can land mid-animation and
+        // get eaten (runs 48460083802 and 48449546586 attempt 1 both
+        // failed here with the picker never appearing). Done exists
+        // only while the sheet is open, same signal the gift sheet
+        // uses below.
         ready(app.buttons["Done"])
         // Wait for the store request to finish before scrolling:
         // while products are loading, the List's rows change height
         // and the "Retry loading store" row appears, which re-renders
-        // the List and resets the scroll offset — swipes made during
+        // the List and resets the scroll offset — scrolls made during
         // the load never stick, so the Display section stays below
-        // the fold no matter how many swipes reveal() makes (runs
-        // 48460083802, 48465385183: 9 swipes, picker never appeared).
+        // the fold (runs 48460083802, 48465385183).
         // "Retry loading store" shows only once loading is done.
         // Best-effort: if products load successfully it never appears
         // and we proceed after the timeout — the List is stable then
         // either way.
         _ = app.buttons["Retry loading store"].waitForExistence(timeout: 15)
-        // Force the List to settle/scroll before checking: the picker can
-        // exist transiently while the sheet is still presenting (reveal()
-        // then sees it and never scrolls), only to be virtualized away by
-        // assertion time (run 48328709732). A swipe first makes reveal()'s
-        // existence check accurate.
-        app.swipeUp()
-        // 16 attempts, not the default 8: the Display section sits just
-        // past what 9 swipes reach — run 48462841432 found the picker
-        // only on the 9th swipe, and runs 48460083802 / 48465385183 /
-        // 48468295068 never reached it in 9. Extra attempts cost
-        // nothing when the row appears early (reveal checks first).
-        reveal(container("color-assistance-picker"), attempts: 16)
+        // Scroll the Settings List by dragging the List itself (see
+        // dragListDown): app.swipeUp() leaves this List at offset 0
+        // in failing runs, so reveal() can never reach the Display
+        // section no matter how many attempts it gets. Drag until the
+        // picker exists (max 8 drags — one drag moves ~240pt, the
+        // picker needs only ~20–70pt, so this is margin, not a
+        // workaround for a missing row). Same for the toggle one row
+        // below it.
+        let settingsList = app.collectionViews.firstMatch
+        XCTAssertTrue(settingsList.waitForExistence(timeout: 5), "settings List missing")
+        for _ in 0..<8 {
+            if container("color-assistance-picker").exists { break }
+            dragListDown(settingsList)
+        }
         // waitForExistence, not a bare .exists: the row can exist
-        // transiently while the List is still settling from reveal()'s
-        // last swipe, then be virtualized away by the time a
-        // single-sampled .exists is evaluated (run 48328709732 for
-        // the picker; run 48462841432 for the toggle below, which
-        // reveal() saw and the bare assertion then missed). Polling
-        // catches the row whenever it is in the tree.
+        // transiently while the List is still settling from the last
+        // drag, then be virtualized away by the time a single-sampled
+        // .exists is evaluated (run 48328709732 for the picker; run
+        // 48462841432 for the toggle below, which reveal() saw and the
+        // bare assertion then missed). Polling catches the row whenever
+        // it is in the tree.
         XCTAssertTrue(container("color-assistance-picker").waitForExistence(timeout: 5),
                       "color-assistance-picker missing")
-        // The toggle sits one row below the picker; reveal it too — the
-        // picker can be visible while the toggle is still just below the
-        // fold (run 48323781338: picker matched, toggle did not).
-        reveal(app.switches["fast-animations-toggle"])
+        for _ in 0..<4 {
+            if app.switches["fast-animations-toggle"].exists { break }
+            dragListDown(settingsList)
+        }
         XCTAssertTrue(app.switches["fast-animations-toggle"].waitForExistence(timeout: 5),
                       "fast-animations-toggle missing")
         app.buttons["Done"].tap()
