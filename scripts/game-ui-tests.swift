@@ -842,7 +842,12 @@ final class GameFlowUITests: XCTestCase {
         // assertion time (run 48328709732). A swipe first makes reveal()'s
         // existence check accurate.
         app.swipeUp()
-        reveal(container("color-assistance-picker"))
+        // 16 attempts, not the default 8: the Display section sits just
+        // past what 9 swipes reach — run 48462841432 found the picker
+        // only on the 9th swipe, and runs 48460083802 / 48465385183 /
+        // 48468295068 never reached it in 9. Extra attempts cost
+        // nothing when the row appears early (reveal checks first).
+        reveal(container("color-assistance-picker"), attempts: 16)
         // waitForExistence, not a bare .exists: the row can exist
         // transiently while the List is still settling from reveal()'s
         // last swipe, then be virtualized away by the time a
