@@ -891,8 +891,14 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(coinsBalance.exists, "coins balance missing")
         // Frames in the message: if this ever fails again, the log
         // shows exactly which rects intersect instead of guessing.
-        XCTAssertFalse(navBack.frame.intersects(coinsBalance.frame),
-                       "Back button overlaps the Coins pill — back \(navBack.frame), coins \(coinsBalance.frame), nav-bar buttons: \(app.navigationBars.buttons.count), coins-balance matches: \(app.staticTexts.matching(identifier: \"coins-balance\").count)")
+        // Values are locals first — nested quotes inside \(...) broke
+        // the build in 85b8a82 (unterminated string literal).
+        let backFrame = navBack.frame
+        let coinsFrame = coinsBalance.frame
+        let navButtonCount = app.navigationBars.buttons.count
+        let coinsMatches = app.staticTexts.matching(identifier: "coins-balance").count
+        XCTAssertFalse(backFrame.intersects(coinsFrame),
+                       "Back button overlaps the Coins pill — back \(backFrame), coins \(coinsFrame), nav-bar buttons: \(navButtonCount), coins-balance matches: \(coinsMatches)")
         var firstRow: [CGRect] = []
         for i in 1...8 {
             let button = app.buttons["level-\(i)"]
