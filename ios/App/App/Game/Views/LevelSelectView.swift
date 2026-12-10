@@ -35,7 +35,17 @@ struct LevelSelectView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.vertical, 12)
+                // Header clearance (Package C-L follow-up): this
+                // ScrollView's content renders from the very top of the
+                // window, under the translucent navigation bar — the
+                // header row measured y 5–30pt, inside the 0–32pt
+                // compact-landscape bar band, so the system back button
+                // sat on top of the Coins pill. 44pt of top padding
+                // puts the row below the bar (12pt clear); the grid
+                // below just scrolls. If the content is ever inset
+                // normally instead, this is only extra top margin.
+                .padding(.top, 44)
+                .padding(.bottom, 12)
             }
         }
         .navigationTitle("Levels")

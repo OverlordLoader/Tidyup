@@ -881,6 +881,16 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["levels"].tap()
         ready(app.buttons["level-1"])
         capture("level-select-landscape")
+        // Back/Coins overlap (Package C-L follow-up): the header row
+        // used to render under the translucent nav bar, so the system
+        // back button sat on top of the Coins pill. The row must sit
+        // below the bar, clear of it.
+        let navBack = app.navigationBars.buttons.element(boundBy: 0)
+        XCTAssertTrue(navBack.waitForExistence(timeout: 5), "nav back button missing")
+        let coinsBalance = app.staticTexts["coins-balance"]
+        XCTAssertTrue(coinsBalance.exists, "coins balance missing")
+        XCTAssertFalse(navBack.frame.intersects(coinsBalance.frame),
+                       "Back button overlaps the Coins pill")
         var firstRow: [CGRect] = []
         for i in 1...8 {
             let button = app.buttons["level-\(i)"]
