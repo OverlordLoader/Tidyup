@@ -831,12 +831,21 @@ final class GameFlowUITests: XCTestCase {
         // existence check accurate.
         app.swipeUp()
         reveal(container("color-assistance-picker"))
-        XCTAssertTrue(container("color-assistance-picker").exists)
+        // waitForExistence, not a bare .exists: the row can exist
+        // transiently while the List is still settling from reveal()'s
+        // last swipe, then be virtualized away by the time a
+        // single-sampled .exists is evaluated (run 48328709732 for
+        // the picker; run 48462841432 for the toggle below, which
+        // reveal() saw and the bare assertion then missed). Polling
+        // catches the row whenever it is in the tree.
+        XCTAssertTrue(container("color-assistance-picker").waitForExistence(timeout: 5),
+                      "color-assistance-picker missing")
         // The toggle sits one row below the picker; reveal it too — the
         // picker can be visible while the toggle is still just below the
         // fold (run 48323781338: picker matched, toggle did not).
         reveal(app.switches["fast-animations-toggle"])
-        XCTAssertTrue(app.switches["fast-animations-toggle"].exists)
+        XCTAssertTrue(app.switches["fast-animations-toggle"].waitForExistence(timeout: 5),
+                      "fast-animations-toggle missing")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
         capture("home-cosmetics")
