@@ -238,20 +238,33 @@ final class GameFlowUITests: XCTestCase {
         // the old 3-burst straddled the ~0.34s transfer window without
         // landing in it (early pixels: move phase, tilted bottle, no
         // stream; mid pixels: return phase, nearly upright, no stream).
-        // The 5-burst below fires back-to-back from 0.10s, so requests
-        // land ~0.10/0.28/0.46/0.64/0.82s and the early requests have
-        // pixels inside the transfer window. The burst uses FULL-FRAME
-        // captures, not app-window ones: round 2 proved the pour is
-        // in flight (stream-1 pixels 0.41-0.57s after the tap, bottle
-        // at full 49 deg tilt at pour position) but the stream itself
-        // was not in the visible frame — zero orange pixels above
-        // y=1960 in the whole app-window crop. The fixture's first
-        // move pours tube-1 -> tube-4, so the source mouth and the
-        // short stream arc sit at the crop's right edge (the target
-        // tube is cut off there). The full 2622x1206 frame shows the
-        // whole board, so a rendering stream cannot hide at the edge;
-        // if it is still absent there, the stream is not rendering
-        // and the bug is in PourAnimator, not the capture.
+        // The burst uses FULL-FRAME captures, not app-window ones:
+        // round 2 proved the pour is in flight (stream-1 pixels
+        // 0.41-0.57s after the tap, bottle at full 49 deg tilt at pour
+        // position) but the stream itself was not in the visible frame
+        // — zero orange pixels above y=1960 in the whole app-window
+        // crop. The fixture's first move pours tube-1 -> tube-4, so
+        // the source mouth and the short stream arc sit at the crop's
+        // right edge (the target tube is cut off there). The full
+        // 2622x1206 frame shows the whole board, so a rendering stream
+        // cannot hide at the edge.
+        // ROUND 3 LESSON (CI 48495349313): a burst started after
+        // tap() returns STILL missed, because tap() blocks on XCTest's
+        // app-idle wait and that wait returns anywhere 0.30-0.92s
+        // after the tap event (round 2: 0.30s, mid-transfer — the
+        // burst landed in the window by luck; round 3: 0.92s, after
+        // the pour ended — full-1..5 show the bottle returning or
+        // settled, full-3 fully settled). The stream burst therefore
+        // runs on a background thread, dispatched immediately before
+        // the DEST tap call: it sleeps 0.5s (tap-event lag 0.1-1.0s +
+        // lift/move 0.30s puts the transfer at ~0.4-1.6s after the
+        // call) and takes 8 full-frame captures back-to-back,
+        // covering ~0.5-2.5s after the call. Round 3's full-1 mouth
+        // zoom (both mouths fully in frame, 4 orange px between them)
+        // proves nothing about rendering — that frame was
+        // post-transfer. If the stream is absent in THESE stills,
+        // with the whole board in frame during the transfer, the bug
+        // is in PourAnimator, not the capture.
         // The second move is the fixture's completing move: catchGlow
         // captures the shelf glow at its peak (~0.9s after the dest
         // tap — pour ends ~0.6s, glow peaks 0.85-1.2s). The old
@@ -263,24 +276,32 @@ final class GameFlowUITests: XCTestCase {
         let playMove: (PourMove, Bool, Bool) -> Void = { [self] move, catchStream, catchGlow in
             self.ready(self.app.buttons["tube-\(move.from)"])
             self.app.buttons["tube-\(move.from)"].tap()
-            self.app.buttons["tube-\(move.to)"].tap()
             if catchStream {
-                Thread.sleep(forTimeInterval: 0.10)
-                self.captureFullFrame("pour-stream-full-1")
-                self.captureFullFrame("pour-stream-full-2")
-                self.captureFullFrame("pour-stream-full-3")
-                self.captureFullFrame("pour-stream-full-4")
-                self.captureFullFrame("pour-stream-full-5")
+                // Background burst, anchored to the dest-tap call (see
+                // comment above): tap() may not return until the pour
+                // is over, so the captures cannot wait for it.
+                let burst = DispatchWorkItem { [self] in
+                    Thread.sleep(forTimeInterval: 0.5)
+                    for i in 1...8 {
+                        self.captureFullFrame("pour-stream-full-\(i)")
+                    }
+                }
+                DispatchQueue.global(qos: .userInitiated).async(execute: burst)
+                self.app.buttons["tube-\(move.to)"].tap()
+                burst.wait()
                 Thread.sleep(forTimeInterval: 0.5)
-            } else if catchGlow {
-                // Glow peak, not detection: the pour ends ~0.6s after
-                // the tap and the glow (fade 0.25s, hold 0.8s) is at
-                // full alpha 0.85-1.65s. Settle stays 1.2s total.
-                Thread.sleep(forTimeInterval: 0.9)
-                self.capture("completed-bottle-glow-peak")
-                Thread.sleep(forTimeInterval: 0.3)
             } else {
-                Thread.sleep(forTimeInterval: 1.2)
+                self.app.buttons["tube-\(move.to)"].tap()
+                if catchGlow {
+                    // Glow peak, not detection: the pour ends ~0.6s after
+                    // the tap and the glow (fade 0.25s, hold 0.8s) is at
+                    // full alpha 0.85-1.65s. Settle stays 1.2s total.
+                    Thread.sleep(forTimeInterval: 0.9)
+                    self.capture("completed-bottle-glow-peak")
+                    Thread.sleep(forTimeInterval: 0.3)
+                } else {
+                    Thread.sleep(forTimeInterval: 1.2)
+                }
             }
         }
         // The engine commits at tap, so a tube's label reads complete
