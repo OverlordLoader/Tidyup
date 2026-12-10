@@ -232,15 +232,21 @@ final class GameFlowUITests: XCTestCase {
         // is ~0.9s and the tube buttons are disabled while the engine
         // is busy, so tapping the next move too early drops it. The
         // first move also catches the stream mid-flight (step 1):
-        // lift (0.12s) + move (0.18s) put the transfer at ~0.3-0.75s.
+        // lift (0.12s) + move (0.18s) put the transfer at ~0.3-0.64s
+        // for a 1-2 unit move — but app.screenshot() itself takes
+        // ~0.3s to return, so a single 0.5s-delayed capture lands
+        // after the pour (all tubes upright). The burst below fires
+        // from 0.15s so one request lands inside the transfer window.
         let playMove: (PourMove, Bool) -> Void = { [self] move, catchStream in
             self.ready(self.app.buttons["tube-\(move.from)"])
             self.app.buttons["tube-\(move.from)"].tap()
             self.app.buttons["tube-\(move.to)"].tap()
             if catchStream {
+                Thread.sleep(forTimeInterval: 0.15)
+                self.capture("pour-midstream-early")
+                self.capture("pour-midstream-mid")
+                self.capture("pour-midstream-late")
                 Thread.sleep(forTimeInterval: 0.5)
-                self.capture("pour-midstream")
-                Thread.sleep(forTimeInterval: 0.7)
             } else {
                 Thread.sleep(forTimeInterval: 1.2)
             }
@@ -261,6 +267,11 @@ final class GameFlowUITests: XCTestCase {
         captureFullFrame("panel-fullframe")
         var completedBottle = false
         if anyComplete() {
+            // The shelf glow peaks ~0.25-0.6s after the pour ends and
+            // is gone by ~1.1s — so the glow capture fires AT detection,
+            // before the 2s cork wait below (which is for the cork +
+            // seamless-liquid shot, by which time the glow is gone).
+            capture("completed-bottle-glow")
             Thread.sleep(forTimeInterval: 2)
             capture("completed-bottle")
             captureFullFrame("completed-bottle-fullframe")
@@ -269,6 +280,7 @@ final class GameFlowUITests: XCTestCase {
             for move in solution.dropFirst(2).prefix(8) {
                 playMove(move, false)
                 if anyComplete() {
+                    capture("completed-bottle-glow")
                     Thread.sleep(forTimeInterval: 2)
                     capture("completed-bottle")
                     captureFullFrame("completed-bottle-fullframe")
@@ -1035,5 +1047,55 @@ final class GameFlowUITests: XCTestCase {
             frames.append(button.frame)
         }
         capture("level-50-layout")
+    }
+
+    func testZSymbolsModeGlyphs() throws {
+        // Runs last (alphabetical, after the daily test): Symbols mode
+        // is a persisted DisplaySetting, so this test owns both
+        // directions — Symbols on for the capture, Standard restored
+        // before it returns, so no later test ever inherits it.
+        // The 11pt glyph floor is asserted by a passing check
+        // (BottleNode.addSymbol: max(11, ...)) but has never been
+        // observed in a still; level 50 is the proof case (tubeW 45,
+        // smallest units, smallest glyphs).
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "50"]
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        ready(app.buttons["Play"])
+        setColorAssistance("Symbols")
+        app.buttons["levels"].tap()
+        if !app.buttons["level-50"].isHittable { app.swipeUp() }
+        ready(app.buttons["level-50"])
+        app.buttons["level-50"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["Level 50"].exists)
+        capture("symbols-mode-level-50")
+        captureFullFrame("symbols-mode-level-50-fullframe")
+        app.buttons["Back to levels"].tap()
+        ready(app.buttons["level-2"])
+        setColorAssistance("Standard")
+        ready(app.buttons["level-2"])
+    }
+
+    /// Open Settings, drag to the Display section, and tap one Color
+    /// Assistance segment. Same dance as the C-L test: wait for the
+    /// sheet, let the store load settle, drag the List itself.
+    private func setColorAssistance(_ mode: String) {
+        app.buttons["Settings"].tap()
+        ready(app.buttons["Done"])
+        _ = app.buttons["Retry loading store"].waitForExistence(timeout: 15)
+        let settingsList = app.collectionViews.firstMatch
+        XCTAssertTrue(settingsList.waitForExistence(timeout: 5), "settings List missing")
+        for _ in 0..<8 {
+            if container("color-assistance-picker").exists { break }
+            dragListDown(settingsList)
+        }
+        XCTAssertTrue(container("color-assistance-picker").waitForExistence(timeout: 5),
+                      "color-assistance-picker missing")
+        let segment = container("color-assistance-picker").buttons[mode]
+        XCTAssertTrue(segment.waitForExistence(timeout: 5), "\(mode) segment missing")
+        segment.tap()
+        app.buttons["Done"].tap()
     }
 }

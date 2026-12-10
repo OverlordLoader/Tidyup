@@ -93,21 +93,24 @@ def main():
         # capsule there; the home-indicator bar at bottom center of the
         # same shot confirms a full-device capture, and the XCTest
         # app.screenshot() crops — app window only — never show it).
-        # Crop the island out of the published startup.png: the cabinet
-        # column content starts ~225px in, so the left 140px hold nothing
+        # Crop the island out of the published startup.png: measured
+        # from run 48473978344's startup-raw.png, the pill's right edge
+        # is x=151 in the 2622px frame, so the old 140px crop left an
+        # ~11px sliver; 160px clears it with margin. The cabinet column
+        # content starts ~225px in, so the left 160px hold nothing
         # app-drawn. Keep the uncropped frame as startup-raw.png for
         # the record, so the diagnosis stays checkable.
         run("cp", str(OUTPUT / "startup.png"), str(OUTPUT / "startup-raw.png"))
         raw_w, raw_h = png_dimensions(OUTPUT / "startup.png")
-        run("sips", "--cropToHeightWidth", str(raw_h), str(raw_w - 140),
-            "--cropOffset", "0", "140", str(OUTPUT / "startup.png"))
+        run("sips", "--cropToHeightWidth", str(raw_h), str(raw_w - 160),
+            "--cropOffset", "0", "160", str(OUTPUT / "startup.png"))
         shot_w, shot_h = png_dimensions(OUTPUT / "startup.png")
-        if (shot_w, shot_h) != (raw_w - 140, raw_h):
-            raise RuntimeError(f"Startup crop failed: expected {(raw_w - 140, raw_h)}, got {(shot_w, shot_h)}")
+        if (shot_w, shot_h) != (raw_w - 160, raw_h):
+            raise RuntimeError(f"Startup crop failed: expected {(raw_w - 160, raw_h)}, got {(shot_w, shot_h)}")
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"],
                      orientation="landscape", startup_pixels=f"{shot_w}x{shot_h}",
                      startup_raw_pixels=f"{raw_w}x{raw_h}",
-                     startup_dynamic_island_cropped="left 140px; raw kept as startup-raw.png",
+                     startup_dynamic_island_cropped="left 160px (pill edge measured x=151); raw kept as startup-raw.png",
                      startup_rotated_from_portrait_framebuffer=rotated)
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
                        check=True, timeout=940)
