@@ -14,19 +14,23 @@ struct LevelSelectView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 8)
 
     var body: some View {
-        ZStack {
-            CabinetBackground()
+        // Header clearance (Package C-L follow-up, third attempt):
+        // the first two fixes both failed in CI for the same reason —
+        // nothing in this view is laid out below the nav bar on its
+        // own. 44pt of top padding on the scroll content did not clear
+        // it (run 48449546586 attempt 2), and neither did moving the
+        // header into a VStack inside the ZStack (run 48456895480):
+        // the assertion measured back (0, 0, 130, 44) against coins
+        // text (110, -2, 54, 18) — the header still sat at the window
+        // top, its text 2pt above the screen edge. So the layout is
+        // made explicit instead of relying on safe-area propagation:
+        // a GeometryReader pins the column to the exact window height
+        // (no ZStack centring of an oversized child can shift it up),
+        // and the header carries 60pt of top padding — the measured
+        // 44pt bar plus 8pt clearance plus 8pt margin for the stack
+        // sitting high. The grid below just scrolls.
+        GeometryReader { geo in
             VStack(spacing: 0) {
-                // Header (Package C-L follow-up): the header row must
-                // NOT live inside the ScrollView — scroll content renders
-                // from the very top of the window, under the translucent
-                // navigation bar, so the system back button sat on top of
-                // the Coins pill, and 44pt of top padding on the scroll
-                // content did NOT clear it (run 48449546586 attempt 2
-                // still failed the overlap assertion). As fixed content
-                // above the ScrollView, the row is laid out below the bar
-                // by the safe area, and it stays visible while the grid
-                // scrolls.
                 HStack(spacing: 16) {
                     CurrencyHUD(meta: meta)
                     Spacer()
@@ -38,7 +42,7 @@ struct LevelSelectView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.top, 8)
+                .padding(.top, 60)
                 .padding(.bottom, 10)
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 10) {
@@ -50,6 +54,8 @@ struct LevelSelectView: View {
                     .padding(.bottom, 12)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .background(CabinetBackground())
         }
         .navigationTitle("Levels")
         .navigationBarTitleDisplayMode(.inline)
