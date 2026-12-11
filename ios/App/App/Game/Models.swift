@@ -81,6 +81,41 @@ struct SavedRun: Codable {
     var extraBottle: Bool = false
 }
 
+/// Landscape board geometry shared by GameView (production) and the
+/// native geometry checks, so the tests call the real formula
+/// instead of hand-mirroring it (r3 review D8: a mirror cannot fail
+/// when production drifts — it previously encoded a double-
+/// subtraction bug). Pure Foundation: no SwiftUI EdgeInsets, the
+/// view passes its safe-area insets as plain values.
+enum BoardGeometry {
+    static let sidePanelWidth: CGFloat = 240
+    static let hudHeight: CGFloat = 52
+
+    /// The board's sub-rect in window (scene, y-up) coordinates.
+    /// `safeSize` is the GeometryReader safe-area size; the cabinet
+    /// spans from the window's leading edge to a small gap short of
+    /// the panel, which sits flush at the trailing edge — reclaiming
+    /// both safe-area wall strips (cabinet 626pt/71.6% of an 874pt
+    /// window). Bottle content stays inside the frame stiles
+    /// (BoardLayout insets its row), so nothing tappable sits under
+    /// the camera cutout. Inset-free phones (SE) keep a 2pt gap:
+    /// with an 8pt gap SE dense bottles would drop from 46pt to
+    /// exactly the 45pt floor (r3 review: the old comment claimed
+    /// the row would not fit — it fits, just smaller).
+    /// `topReserve` shrinks the board from the top (the duplicate-
+    /// color note reserves its strip instead of covering liquid).
+    static func playRect(safeSize: CGSize, leadingInset: CGFloat,
+                         trailingInset: CGFloat, bottomInset: CGFloat,
+                         topReserve: CGFloat = 0) -> CGRect {
+        let panelGap: CGFloat = (leadingInset + trailingInset) > 0 ? 8 : 2
+        let windowWidth = safeSize.width + leadingInset + trailingInset
+        let boardWidth = max(1, windowWidth - sidePanelWidth - panelGap)
+        let boardHeight = max(1, safeSize.height - hudHeight - topReserve)
+        return CGRect(x: 0, y: bottomInset,
+                      width: boardWidth, height: boardHeight)
+    }
+}
+
 /// Shared geometry is executable without SpriteKit so every level size can
 /// be checked against narrow screens. Keep space for HUD and bottom controls.
 struct BoardLayout {
@@ -144,8 +179,11 @@ struct BoardLayout {
         // wide the cabinet got — reclaiming the safe-area strips
         // bought segment height only, ~1pp of colour. Bottles are
         // now sized by the row they sit in: as wide as the cabinet
-        // allows (capped at 64pt, floored at 45pt for the 44pt touch
-        // target + XCTest float margin), with segment height from
+        // allows (capped at 64pt on dense rows, 84pt on sparse
+        // rows of <= 6 columns so spare cabinet width becomes
+        // bottle, not empty wood — r3 review D6; floored at 45pt
+        // for the 44pt touch target + XCTest float margin), with
+        // segment height from
         // the shelf height. The row insets 20pt each side so bottles
         // clear the frame stiles even though the cabinet itself now
         // runs edge to edge.
@@ -160,7 +198,9 @@ struct BoardLayout {
                                                availableHeight: availableHeight)
         width = tubeWidth
         segmentHeight = segH
-        let gapX = Self.landscapeGap
+        let gapX = Self.landscapeGap(columns: columns,
+                                     availableWidth: availableWidth,
+                                     width: tubeWidth)
         let gapY: CGFloat = 28
         let height = segH * CGFloat(tubeCapacity) + 30
         let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY
@@ -175,15 +215,28 @@ struct BoardLayout {
         }
     }
 
-    /// Horizontal breathing room between landscape bottles. Centres
-    /// land width+10 apart (>= 55pt at the 45pt floor), so 44pt+
-    /// touch targets never overlap.
-    private static let landscapeGap: CGFloat = 10
+    /// Minimum horizontal breathing room between landscape bottles.
+    /// Centres land at least width+10 apart (>= 55pt at the 45pt
+    /// floor), so 44pt+ touch targets never overlap. Spare width
+    /// beyond the bottle cap widens the gap (up to 28pt) instead of
+    /// pooling as empty wood at the cabinet edges (r3 review D6).
+    private static let landscapeMinGap: CGFloat = 10
+
+    private static func landscapeGap(columns: Int, availableWidth: CGFloat,
+                                     width: CGFloat) -> CGFloat {
+        guard columns > 1 else { return landscapeMinGap }
+        let spare = availableWidth - CGFloat(columns) * width
+        return min(28, max(landscapeMinGap, spare / CGFloat(columns - 1)))
+    }
 
     private static func landscapeWidth(columns: Int, availableWidth: CGFloat) -> CGFloat {
-        let perColumn = (availableWidth - CGFloat(columns - 1) * landscapeGap)
+        let perColumn = (availableWidth - CGFloat(columns - 1) * landscapeMinGap)
             / CGFloat(columns)
-        return min(64, max(45, floor(perColumn)))
+        // Sparse rows (<= 6 columns: every board up to 12 bottles)
+        // may grow to 84pt; dense 7-column rows keep the 64pt cap
+        // the thumbnail hierarchy was tuned at.
+        let cap: CGFloat = columns <= 6 ? 84 : 64
+        return min(cap, max(45, floor(perColumn)))
     }
 
     private static func landscapeSegmentHeight(rows: Int,
@@ -214,7 +267,9 @@ struct BoardLayout {
             if count >= 7 && rows < 2 { continue }
             let w = landscapeWidth(columns: columns, availableWidth: availableWidth)
             let rowWidth = CGFloat(columns) * w
-                + CGFloat(columns - 1) * landscapeGap
+                + CGFloat(columns - 1) * landscapeGap(columns: columns,
+                                                      availableWidth: availableWidth,
+                                                      width: w)
             guard rowWidth <= availableWidth + 0.1 else { continue }
             let segH = landscapeSegmentHeight(rows: rows,
                                               availableHeight: availableHeight)

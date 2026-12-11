@@ -77,8 +77,11 @@ final class BoardScene: SKScene {
         else { rebuildScene() }
     }
 
-    private func rebuildScene() {
-        removeAllActions()
+    private func rebuildScene(cancelActions: Bool = true) {
+        // The win sequence rebuilds mid-sequence to show the newly
+        // restored piece before the overlay; cancelling actions
+        // there would kill the sequence itself (busy never clears).
+        if cancelActions { removeAllActions() }
         removeAllChildren()
         tubeNodes.removeAll()
         buildBackground()
@@ -393,8 +396,20 @@ final class BoardScene: SKScene {
         if let pr = playRect, topPlankTop > bottomPlankBottom {
             let bottleH = segH * CGFloat(tubeCapacity) + 30
             let topBottleTop = (layout.positions.map(\.y).max() ?? topPlankTop) + bottleH
-            let frameTop = min(pr.maxY - 4, topBottleTop + 16)
-            let frameBottom = max(pr.minY + 2, bottomPlankBottom - 10)
+            // Lanterns hang from the play rect (body top at
+            // pr.maxY - 36, see buildBackdropDressing): on sparse
+            // single-row boards a bottle-derived frameTop put the
+            // cornice rail straight through them (r3 review D1,
+            // levels 1-12). Pin the cornice above the lanterns.
+            let lanternTopY = pr.maxY - 36
+            let frameTop = min(pr.maxY - 4,
+                               max(topBottleTop + 16, lanternTopY + 12))
+            // Cabinet bottom aligns with the side panel's bottom
+            // (both end at the play rect's lower edge); a bottle-
+            // derived bottom floated ~30pt above it on sparse
+            // boards (r3 review residual).
+            let frameBottom = pr.minY + 2
+            _ = bottomPlankBottom
             guard frameTop > frameBottom else { return }
             let frameH = frameTop - frameBottom
             let frameMidY = (frameTop + frameBottom) / 2
@@ -447,7 +462,9 @@ final class BoardScene: SKScene {
                 knob.fillColor = UIColor(hex: theme.brassLight)
                 knob.strokeColor = UIColor(hex: theme.brassDark)
                 knob.lineWidth = 1
-                knob.position = CGPoint(x: sx, y: frameMidY)
+                // Near the stile top: frameMidY put the knob on
+                // top of the restoration pip column (same x).
+                knob.position = CGPoint(x: sx, y: frameTop - 24)
                 knob.zPosition = -2.4
                 addChild(knob)
             }
@@ -456,10 +473,25 @@ final class BoardScene: SKScene {
             // top-row bottle necks at dense levels). The stile is
             // clear of every bottle, so progress reads in-frame.
             let pipCount = CabinetRestoration.pieces.count
-            let pipSpacing = min(18, frameH / CGFloat(pipCount + 1))
-            let pipTopY = frameMidY + pipSpacing * CGFloat(pipCount - 1) / 2
+            // Two shelves: split the column around the top shelf's
+            // plank so no pip hides behind it (r3 review: 8 gold +
+            // 1 grey readable at 9/10). One shelf: centred column
+            // already clears the single plank.
+            let pipYs: [CGFloat]
+            if rows.count > 1 {
+                let shelfY = topPlankTop
+                pipYs = (0..<pipCount).map { i in
+                    i < 5
+                        ? shelfY + 14 + CGFloat(4 - i) * 17
+                        : shelfY - 22 - CGFloat(i - 5) * 17
+                }
+            } else {
+                let pipSpacing = min(18, frameH / CGFloat(pipCount + 1))
+                let pipTopY = frameMidY + pipSpacing * CGFloat(pipCount - 1) / 2
+                pipYs = (0..<pipCount).map { pipTopY - CGFloat($0) * pipSpacing }
+            }
             for i in 0..<pipCount {
-                let pip = SKShapeNode(circleOfRadius: 3.5)
+                let pip = SKShapeNode(circleOfRadius: 4.5)
                 let restored = i < restoredPieceCount
                 pip.fillColor = restored
                     ? UIColor(hex: theme.brassLight)
@@ -468,8 +500,7 @@ final class BoardScene: SKScene {
                     ? UIColor(hex: theme.brassDark)
                     : UIColor(white: 1, alpha: 0.10)
                 pip.lineWidth = 1
-                pip.position = CGPoint(x: pr.minX + 7,
-                                       y: pipTopY - CGFloat(i) * pipSpacing)
+                pip.position = CGPoint(x: pr.minX + 7, y: pipYs[i])
                 pip.zPosition = -2.3
                 addChild(pip)
             }
@@ -530,19 +561,22 @@ final class BoardScene: SKScene {
                 }
             }
         }
-        // Garland (piece 6): sage leaves strung across the cornice,
-        // dipping in the middle. Behind the bottles (z -2.2), so it
-        // shows in the gaps and margins, never over a neck.
+        // Garland (piece 6): sage leaves strung across the cornice.
+        // Behind the bottles (z -2.2) and lifted to the cornice
+        // rail, above the liquid and mostly above the necks, so it
+        // reads in the gaps at thumbnail scale instead of as dots
+        // at neck height (r3 review D4; the old comment claimed
+        // "never over a neck", which was true in z-order only).
         if hasPiece(5) {
             // Vine line the leaves hang from, so they read as a
-            // garland rather than stray dots at neck height.
+            // garland rather than stray dots.
             let vine = CGMutablePath()
-            vine.move(to: CGPoint(x: pr.minX + 24, y: frameTop - 12))
-            vine.addQuadCurve(to: CGPoint(x: pr.maxX - 24, y: frameTop - 12),
-                              control: CGPoint(x: pr.midX, y: frameTop - 30))
+            vine.move(to: CGPoint(x: pr.minX + 24, y: frameTop - 4))
+            vine.addQuadCurve(to: CGPoint(x: pr.maxX - 24, y: frameTop - 4),
+                              control: CGPoint(x: pr.midX, y: frameTop - 16))
             let vineNode = SKShapeNode(path: vine)
             vineNode.strokeColor = UIColor(hex: theme.sage).withAlphaComponent(0.7)
-            vineNode.lineWidth = 2
+            vineNode.lineWidth = 3
             vineNode.fillColor = .clear
             vineNode.zPosition = -2.2
             addChild(vineNode)
@@ -550,63 +584,76 @@ final class BoardScene: SKScene {
             for i in 0..<leaves {
                 let t = CGFloat(i) / CGFloat(leaves - 1)
                 let x = pr.minX + 30 + t * (pr.width - 60)
-                let dip = sin(t * .pi) * 10
-                let leaf = SKShapeNode(ellipseOf: CGSize(width: 7, height: 11))
-                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.75)
+                let dip = sin(t * .pi) * 6
+                let leaf = SKShapeNode(ellipseOf: CGSize(width: 11, height: 17))
+                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.85)
                 leaf.strokeColor = .clear
-                leaf.position = CGPoint(x: x, y: frameTop - 16 - dip)
+                leaf.position = CGPoint(x: x, y: frameTop - 9 - dip)
                 leaf.zRotation = (t - 0.5) * 1.2
                 leaf.zPosition = -2.2
                 addChild(leaf)
             }
         }
-        // Brass Plaque (piece 8): engraved plaque centred on the
-        // base rail.
+        // Brass Plaque (piece 8): ONE big plaque across the base
+        // rail (~40pt tall, half the cabinet wide) instead of the
+        // old 60x10pt plate — fewer, larger theme elements are
+        // what survives thumbnail scale (r3 review). Behind the
+        // bottles, so on dense boards it reads as a brass band in
+        // the gaps; on sparse boards it is fully visible.
         if hasPiece(7) {
-            let plaque = SKShapeNode(rect: CGRect(x: -30, y: -5, width: 60, height: 10),
-                                     cornerRadius: 3)
+            let plaqueW = pr.width * 0.5
+            let plaque = SKShapeNode(
+                rect: CGRect(x: -plaqueW / 2, y: -20, width: plaqueW, height: 40),
+                cornerRadius: 6)
             plaque.fillColor = UIColor(hex: theme.brassMid)
             plaque.strokeColor = UIColor(hex: theme.brassDark)
-            plaque.lineWidth = 1
-            plaque.position = CGPoint(x: pr.midX, y: frameBottom + 6)
+            plaque.lineWidth = 2
+            plaque.position = CGPoint(x: pr.midX, y: frameBottom + 22)
             plaque.zPosition = -2.3
             addChild(plaque)
-            for dx in [CGFloat(-24), CGFloat(24)] {
-                let rivet = SKShapeNode(circleOfRadius: 1.6)
+            let inner = SKShapeNode(
+                rect: CGRect(x: -plaqueW / 2 + 6, y: -14,
+                             width: plaqueW - 12, height: 28),
+                cornerRadius: 4)
+            inner.fillColor = UIColor(hex: theme.brassLight).withAlphaComponent(0.55)
+            inner.strokeColor = UIColor(hex: theme.brassDark).withAlphaComponent(0.6)
+            inner.lineWidth = 1
+            inner.position = plaque.position
+            inner.zPosition = -2.25
+            addChild(inner)
+            for dx in [-(plaqueW / 2 - 14), plaqueW / 2 - 14] {
+                let rivet = SKShapeNode(circleOfRadius: 3)
                 rivet.fillColor = UIColor(hex: theme.brassDark)
                 rivet.strokeColor = .clear
-                rivet.position = CGPoint(x: pr.midX + dx, y: frameBottom + 6)
+                rivet.position = CGPoint(x: pr.midX + dx, y: frameBottom + 22)
                 rivet.zPosition = -2.2
                 addChild(rivet)
             }
         }
-        // Apothecary Sign (piece 9): carved sign hung under the
-        // cornice, behind the bottle necks.
+        // Apothecary Sign (piece 9): carved sign ON the cornice
+        // rail, off-centre over a bottle gap (dense pitch puts a
+        // gap near 30% of the cabinet width) — centred under the
+        // cornice it sat ~90% hidden behind the middle bottle
+        // (r3 review D4). Bigger, so it reads at thumbnail scale.
         if hasPiece(8) {
-            let sign = SKShapeNode(rect: CGRect(x: -46, y: -8, width: 92, height: 16),
-                                   cornerRadius: 4)
+            let signX = pr.minX + pr.width * 0.30
+            let signY = frameTop - 7
+            let sign = SKShapeNode(rect: CGRect(x: -60, y: -11, width: 120, height: 22),
+                                   cornerRadius: 5)
             sign.fillColor = UIColor(hex: theme.signTop)
-            sign.strokeColor = UIColor(hex: theme.brassDark)
-            sign.lineWidth = 1.5
-            sign.position = CGPoint(x: pr.midX, y: frameTop - 24)
-            sign.zPosition = -2.25
+            sign.strokeColor = UIColor(hex: theme.brassLight)
+            sign.lineWidth = 2
+            sign.position = CGPoint(x: signX, y: signY)
+            sign.zPosition = -2.15
             addChild(sign)
-            for dx in [CGFloat(-38), CGFloat(38)] {
-                let chain = SKSpriteNode(
-                    color: UIColor.black.withAlphaComponent(0.5),
-                    size: CGSize(width: 2, height: 10))
-                chain.position = CGPoint(x: pr.midX + dx, y: frameTop - 11)
-                chain.zPosition = -2.25
-                addChild(chain)
-            }
-            // Three brass dots stand in for carved lettering at
-            // board scale (no font dependency in the scene).
-            for dx in [CGFloat(-18), CGFloat(0), CGFloat(18)] {
-                let dot = SKShapeNode(circleOfRadius: 2.2)
+            // Brass dots stand in for carved lettering at board
+            // scale (no font dependency in the scene).
+            for dx in [CGFloat(-36), CGFloat(-12), CGFloat(12), CGFloat(36)] {
+                let dot = SKShapeNode(circleOfRadius: 3)
                 dot.fillColor = UIColor(hex: theme.brassLight)
                 dot.strokeColor = .clear
-                dot.position = CGPoint(x: pr.midX + dx, y: frameTop - 24)
-                dot.zPosition = -2.2
+                dot.position = CGPoint(x: signX + dx, y: signY)
+                dot.zPosition = -2.1
                 addChild(dot)
             }
         }
@@ -708,7 +755,16 @@ final class BoardScene: SKScene {
                 SoundManager.shared.play(.click)
             case .levelWon:
                 SoundManager.shared.play(.win)
-                engine?.celebrationFinished()
+                // Show the restoration rebuild before the overlay
+                // scrim covers it (r3 review R4), even in reduce
+                // motion: rebuild now, overlay after a beat.
+                if needsLayout {
+                    needsLayout = false
+                    rebuildScene(cancelActions: false)
+                }
+                run(.wait(forDuration: 0.8)) { [weak self] in
+                    self?.engine?.celebrationFinished()
+                }
             case .tubeCompleted:
                 SoundManager.shared.play(.complete)
             case .illegal:
@@ -881,14 +937,21 @@ final class BoardScene: SKScene {
             times: colors.indices.map { NSNumber(value: Double($0) / Double(max(colors.count - 1, 1))) })
         e.zPosition = 60
         addChild(e)
-        // The file targets 0.8-1.5s for the completion celebration before
-        // the next-level control is available (was 2.4s): the overlay
-        // goes up at 1.2s, the confetti keeps falling behind it until
-        // 2.4s. Skipping the celebration is still open (see report).
+        // Celebration first, then the restoration payoff, then the
+        // overlay (r3 review R4: the cabinet used to transform
+        // underneath the win scrim because the rebuild drained in
+        // done(), after the overlay was already up). Confetti
+        // 0.8s, rebuild with the new piece visible 0.8s, overlay.
         run(.sequence([
-            .wait(forDuration: 1.2),
+            .wait(forDuration: 0.8),
+            .run { [weak self] in
+                guard let self, self.needsLayout else { return }
+                self.needsLayout = false
+                self.rebuildScene(cancelActions: false)
+            },
+            .wait(forDuration: 0.8),
             .run { [weak self] in self?.engine?.celebrationFinished() },
-            .wait(forDuration: 1.2),
+            .wait(forDuration: 0.8),
             .run { e.removeFromParent() },
         ]), completion: completion)
     }
