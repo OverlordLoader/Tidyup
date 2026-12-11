@@ -70,7 +70,7 @@ struct GameSidePanel: View {
                 .accessibilityIdentifier("side-panel")
                 .allowsHitTesting(false)
             ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     if engine.deadEnd && !deadEndDismissed {
                         deadEndCard
                     }
@@ -114,7 +114,7 @@ struct GameSidePanel: View {
     /// share a single row; identifiers and labels are unchanged, and
     /// the freed ~40pt pulls the restoration card up above the fold.
     private var economyRow: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             CurrencyHUD(variant: .parchment, compact: true, meta: meta)
             HStack(spacing: 4) {
                 Image(systemName: "star.fill")
@@ -126,7 +126,7 @@ struct GameSidePanel: View {
                     .accessibilityIdentifier("stars-balance")
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.vertical, 3)
             .background(walnut)
             .clipShape(Capsule())
         }
@@ -196,7 +196,7 @@ struct GameSidePanel: View {
                         .font(.caption2.bold())
                 }
                 .foregroundColor(darkText)
-                .frame(maxWidth: .infinity, minHeight: 28)
+                .frame(maxWidth: .infinity, minHeight: 22)
             }
             .accessibilityIdentifier("panel-details-toggle")
         }
@@ -226,16 +226,16 @@ struct GameSidePanel: View {
     /// panel grows ~200pt, pushing the grid out of the accessibility
     /// tree entirely (run 48316784640). Fixed cells, plain stacks.
     private var boosterGrid: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(spacing: 4) {
+            HStack(spacing: 5) {
                 panelBoosterButton(kind: .undo)
                 panelBoosterButton(kind: .hint)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 panelBoosterButton(kind: .extraBottle)
                 restartCell
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 panelBoosterButton(kind: .shuffle, compact: true)
                 panelBoosterButton(kind: .magicPour, compact: true)
             }
@@ -263,7 +263,7 @@ struct GameSidePanel: View {
                     .lineLimit(1)
             }
             .foregroundColor(ivoryText)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 42)
             .background(toolButtonBackground)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14)
@@ -319,7 +319,7 @@ struct GameSidePanel: View {
                         .lineLimit(1)
                 }
                 .foregroundColor(compact ? ivoryText.opacity(0.85) : ivoryText)
-                .frame(maxWidth: .infinity, minHeight: compact ? 36 : 44)
+                .frame(maxWidth: .infinity, minHeight: compact ? 32 : 42)
                 // Secondary row (Shuffle / Magic Pour) sits visually
                 // below the 2x2: flatter, darker, thinner stroke
                 // (r2 review).

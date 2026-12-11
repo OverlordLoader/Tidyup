@@ -207,6 +207,10 @@ final class GameFlowUITests: XCTestCase {
         let restorationCard = app.buttons["restoration-card"]
         XCTAssertTrue(restorationCard.exists)
         XCTAssertTrue(restorationCard.isHittable)
+        // r6: the narrower panel must not push the restoration
+        // card below the fold.
+        XCTAssertLessThanOrEqual(restorationCard.frame.maxY,
+                                 app.frame.height)
         XCTAssertTrue(restorationCard.label.contains("7 of 10 pieces restored"),
                       "unlocked-50 restoration reads 7 of 10: \(restorationCard.label)")
 
