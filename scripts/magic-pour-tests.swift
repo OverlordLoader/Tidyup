@@ -595,8 +595,15 @@ enum Haptics { static func tap() {}; static func complete() {} }
                     let pipCenters = CabinetOrnaments.pipCenters(
                         playRect: playRect, safeInset: leading,
                         count: CabinetRestoration.pieces.count)
-                    check(CabinetOrnaments.pipZPosition > 0,
-                          "Pips draw in front of bottle bases")
+                    // Accumulated-z wiring (r7 D1): pip must beat
+                    // every bottle art layer, not just zero.
+                    check(CabinetOrnaments.pipZPosition
+                            > SceneZ.bottleBaseBand
+                          && CabinetOrnaments.pipZPosition
+                            > SceneZ.bottleGlass
+                          && CabinetOrnaments.pipZPosition
+                            > SceneZ.bottleTag,
+                          "Pips draw in front of bottle art (SceneZ)")
                     for center in pipCenters {
                         check(center.x - CabinetOrnaments.pipRadius
                                 >= playRect.minX + leading,
@@ -688,6 +695,52 @@ enum Haptics { static func tap() {}; static func complete() {} }
         }
         check(duplicateHues.count > 3,
               "Duplicated hue rotates across levels 75-100 (saw \(duplicateHues.count) hues)")
+
+        // Panel composition (r7 review): 18-20% of an 874pt
+        // window, cabinet the rest.
+        let panelShare = BoardGeometry.sidePanelWidth / 874
+        check(panelShare >= 0.18 && panelShare <= 0.20,
+              "Side panel is 18-20% of frame (got \(panelShare))")
+
+        // Win payoff transition (r6 D2): rebuild before overlay
+        // in both motion modes, unconditional on needsLayout.
+        for reduce in [false, true] {
+            let steps = WinPayoff.steps(reduceMotion: reduce)
+            check(steps.firstIndex(of: .rebuildPayoff)!
+                    < steps.firstIndex(of: .overlay)!,
+                  "Payoff rebuilds before overlay (reduce=\(reduce))")
+        }
+        for needsLayout in [false, true] {
+            for changed in [false, true] {
+                check(WinPayoff.shouldRebuildPayoff(
+                        needsLayout: needsLayout, countChanged: changed),
+                      "Payoff rebuild unconditional")
+            }
+        }
+
+        // Legacy save migration (r7 P1-2): a pre-hue-spread
+        // in-progress save at a 3-color and a 7-color level
+        // restores as today's isomorphic board, not a wipe.
+        for index in [0, 40] {
+            let migDefaults = UserDefaults(
+                suiteName: "tidyup.tests.mig\(index).\(UUID().uuidString)")!
+            let migProgress = ProgressStore(defaults: migDefaults)
+            let fresh = LevelGenerator.generate(index: index).tubes
+            let legacy = fresh.map { tube in
+                TubeState(segments: tube.segments.map {
+                    LevelGenerator.hueSpread.firstIndex(of: $0)!
+                })
+            }
+            migProgress.saveRun(level: index, run: SavedRun(
+                current: TurnSnapshot(tubes: legacy, moves: 0),
+                history: []))
+            let restored = GameEngine(levelIndex: index,
+                                      progress: migProgress)
+            check(restored.tubes == fresh,
+                  "Legacy save migrates at level \(index + 1)")
+            check(migProgress.recoveryNotice == nil,
+                  "Migration shows no recovery alert level \(index + 1)")
+        }
 
         // Hue-spread introduction (r6 review: level 1 was three
         // adjacent warm hues, zero cool). First bands must span

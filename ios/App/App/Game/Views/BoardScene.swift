@@ -497,8 +497,10 @@ final class BoardScene: SKScene {
             // the sensor housing ate the middle of the column on
             // glass). r6 review D1: the rail is NOT below every
             // bottle — on two-shelf boards the bottom-row bases
-            // cover the top half of each pip (bottles z=0, pips
-            // were z=-2.3). Pips now draw in FRONT of the bottle
+            // cover the top half of each pip. SpriteKit z is
+            // accumulated (r7 D1): bottle art is z 5-14, so the
+            // old pip z=1.5 was still behind the glass. Pips now
+            // draw at SceneZ.restorationPip (15), in FRONT,
             // bases (z = CabinetOrnaments.pipZPosition) so the
             // full row reads at every density; geometry + z are
             // asserted in the native clearance matrix.

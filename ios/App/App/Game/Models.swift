@@ -88,14 +88,17 @@ struct SavedRun: Codable {
 /// subtraction bug). Pure Foundation: no SwiftUI EdgeInsets, the
 /// view passes its safe-area insets as plain values.
 enum BoardGeometry {
-    static let sidePanelWidth: CGFloat = 240
+    /// r7 review: 240pt was 27.5% of an 874pt window and the
+    /// largest bright block; 168pt is 19.2% and the cabinet
+    /// grows to ~80% of the frame.
+    static let sidePanelWidth: CGFloat = 168
     static let hudHeight: CGFloat = 52
 
     /// The board's sub-rect in window (scene, y-up) coordinates.
     /// `safeSize` is the GeometryReader safe-area size; the cabinet
     /// spans from the window's leading edge to a small gap short of
     /// the panel, which sits flush at the trailing edge — reclaiming
-    /// both safe-area wall strips (cabinet 626pt/71.6% of an 874pt
+    /// both safe-area wall strips (cabinet 698pt/79.9% of an 874pt
     /// window). Bottle content stays inside the frame stiles
     /// (BoardLayout insets its row), so nothing tappable sits under
     /// the camera cutout. Inset-free phones (SE) keep a 2pt gap:
@@ -289,6 +292,39 @@ struct BoardLayout {
 
 }
 
+/// Shared SpriteKit z-order (r7 review D1): SpriteKit resolves
+/// draw order by ACCUMULATED z, so bottle art children at z 5-14
+/// render above a pip at 1.5 even though the bottle node is z 0.
+/// One constant table both sides assert against, so the pip row
+/// can never silently fall behind the glass again.
+enum SceneZ {
+    static let bottleLiquid: CGFloat = 5
+    static let bottleGlass: CGFloat = 10
+    static let bottleBaseBand: CGFloat = 11
+    static let bottleMouth: CGFloat = 12
+    static let bottleCork: CGFloat = 13
+    static let bottleTag: CGFloat = 14
+    /// Above every bottle part: pips cross the base line on
+    /// two-shelf boards and must read as full circles.
+    static let restorationPip: CGFloat = 15
+}
+
+/// Win-celebration transition contract (r6 D2 / r7 coverage):
+/// the restoration payoff rebuilds BEFORE the overlay, and
+/// unconditionally — gating it on needsLayout let the count
+/// mutation disarm GameView's inequality fallback so the earned
+/// piece never drew. Pure so the native checks can pin the
+/// order for both motion modes.
+enum WinPayoff {
+    enum Step: Equatable { case celebrate, rebuildPayoff, overlay }
+    static func steps(reduceMotion: Bool) -> [Step] {
+        reduceMotion ? [.rebuildPayoff, .overlay]
+                     : [.celebrate, .rebuildPayoff, .overlay]
+    }
+    static func shouldRebuildPayoff(needsLayout: Bool,
+                                    countChanged: Bool) -> Bool { true }
+}
+
 /// Cabinet ornament placement (r4 reviews): the sign and plaque used
 /// to sit on the cornice/base rails, where on dense boards ~51% of
 /// the sign hid behind top-row necks and ~59% of the plaque behind
@@ -309,12 +345,13 @@ struct CabinetOrnaments {
     static let garlandLeafSize = CGSize(width: 11, height: 16)
     /// Restoration pip row (r6 review D1): pips sit on the base
     /// rail where bottom-row bottle bases overlap their top half
-    /// on two-shelf boards, so they draw IN FRONT of bottles
-    /// (bottle nodes z=0). Geometry mirrors BoardScene exactly:
+    /// on two-shelf boards, so they draw IN FRONT of bottle
+    /// art (SceneZ: glass 10, base band 11, tag 14, pip 15).
+    /// Geometry mirrors BoardScene exactly:
     /// first centre at playRect.minX + safeInset + 12, 17pt
     /// pitch, radius 4.5, centre frameBottom + 6 where
     /// frameBottom = playRect.minY + 2.
-    static let pipZPosition: CGFloat = 1.5
+    static let pipZPosition: CGFloat = SceneZ.restorationPip
     static let pipRadius: CGFloat = 4.5
     static let pipPitch: CGFloat = 17
     static func pipCenters(playRect pr: CGRect, safeInset: CGFloat,

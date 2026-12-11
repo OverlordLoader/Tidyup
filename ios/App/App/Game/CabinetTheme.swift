@@ -75,7 +75,10 @@ struct CabinetTheme {
         // frame (~27%, eye lands on chrome). Warm wood tan now;
         // darkText still reads on it.
         parchment: 0xC9A86A,
-        parchmentDeep: 0xA9824F,
+        // r7 review: A9824F put muted captions at 2.65:1.
+        // C09A63 + muted at 0.85 opacity = 4.61:1 (AA); full
+        // darkText on it is 5.97:1.
+        parchmentDeep: 0xC09A63,
         sage: 0x78967A,
         ivoryText: 0xFFF2DD,
         darkText: 0x2E2118,

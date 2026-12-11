@@ -150,15 +150,30 @@ final class GameEngine: ObservableObject {
                     && turn.tubes.flatMap(\.segments).sorted() == colors
                     && !isSolved(turn.tubes)
             }
-            if valid(saved.current), saved.history.allSatisfy(valid),
-               saved.history.count == saved.current.moves,
-               saved.history.enumerated().allSatisfy({ $0.element.moves == $0.offset }),
-               saved.extraBottle == (saved.current.tubes.count == def.tubes.count + 1) {
-                tubes = saved.current.tubes
-                moves = saved.current.moves
-                history = saved.history
-                extraBottleActive = saved.extraBottle
+            func accepts(_ run: SavedRun) -> Bool {
+                valid(run.current) && run.history.allSatisfy(valid)
+                    && run.history.count == run.current.moves
+                    && run.history.enumerated().allSatisfy {
+                        $0.element.moves == $0.offset
+                    }
+                    && run.extraBottle == (run.current.tubes.count
+                                           == def.tubes.count + 1)
+            }
+            // Pre-hue-spread saves (levels 1-44) hold legacy ids;
+            // migrate before declaring the run invalid (r7 P1-2).
+            // A save already valid today is never remapped.
+            let restored = accepts(saved) ? saved
+                : LevelGenerator.migrateLegacyRun(saved)
+                    .flatMap { accepts($0) ? $0 : nil }
+            if let restored {
+                tubes = restored.current.tubes
+                moves = restored.current.moves
+                history = restored.history
+                extraBottleActive = restored.extraBottle
                 completedNotified = Set(tubes.indices.filter { tubes[$0].isComplete })
+                if restored.current.tubes != saved.current.tubes {
+                    progress.saveRun(level: levelIndex, run: restored)
+                }
             } else {
                 progress.preserveInvalidRun(level: levelIndex)
             }

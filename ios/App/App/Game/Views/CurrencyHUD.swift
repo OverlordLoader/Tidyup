@@ -8,13 +8,13 @@ import SwiftUI
 struct CurrencyHUD: View {
     enum Variant { case standard, parchment }
     var variant: Variant = .standard
-    /// Compact chips for the 240pt gameplay panel (Claude D3): one
-    /// row of coins + gems + stars must fit 228pt of content width.
+    /// Compact chips for the 168pt gameplay panel (r6): coins +
+    /// gems share one row inside 156pt of content width.
     var compact: Bool = false
     @ObservedObject var meta: MetaStore
 
     var body: some View {
-        HStack(spacing: compact ? 8 : 12) {
+        HStack(spacing: compact ? 5 : 12) {
             chip(icon: "circle.fill", color: .yellow,
                  label: "Coins", value: meta.coins, id: "coins-balance")
             chip(icon: "diamond.fill", color: Color(hex: 0x7DD3FC),
@@ -28,11 +28,13 @@ struct CurrencyHUD: View {
                 .foregroundColor(color)
                 .font(compact ? .caption2 : .caption)
             Text("\(label) \(value)")
-                .font(compact ? .caption.bold() : .subheadline.bold())
+                .font(compact ? .caption2.bold() : .subheadline.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .foregroundColor(variant == .parchment ? CabinetTheme.honeyOak.ivoryTextColor : .white)
                 .accessibilityIdentifier(id)
         }
-        .padding(.horizontal, compact ? 8 : 12)
+        .padding(.horizontal, compact ? 6 : 12)
         .padding(.vertical, compact ? 6 : 8)
         .background(variant == .parchment
                     ? CabinetTheme.honeyOak.walnutColor

@@ -30,16 +30,17 @@ enum LevelGenerator {
     /// Levels 0-4 are tutorial-gentle (3 colors, 2 spare tubes).
     ///
     /// Density decision (Dec 10, Henry delegated; Codex + Claude Code both
-    /// picked keeping the 240pt side panel): height binds the landscape
+    /// picked keeping the side panel; r6 shrank it 240->168pt): height binds the landscape
     /// board, not width, so two shelves hold 7 bottles per row even on
     /// the narrowest supported phone (SE) with the panel visible. The
     /// ladder therefore caps at 13 starting bottles (7+6; 14 with the
     /// +Bottle booster — Ball Sort's exact grid). Past 10 colors there
     /// is no 11th hue (Palette/ColorCatalog wrap id % 10, which would
     /// duplicate a color AND its colorblind symbol), so the top bands
-    /// add duplicate tubes: a hue with two legitimate homes. Levels
-    /// 0-49 are byte-identical deals — stars are stored per index, so
-    /// existing bands must never change.
+    /// add duplicate tubes: a hue with two legitimate homes. Deals
+    /// are isomorphic under the hue-spread permutation (same shapes
+    /// and pars), so stored stars per index stay valid; in-progress
+    /// saves migrate through `migrateLegacyRun` below.
     static func config(for index: Int) -> (colors: Int, duplicates: Int, emptyTubes: Int) {
         switch index {
         case 0..<5: return (3, 0, 2)
@@ -62,6 +63,39 @@ enum LevelGenerator {
     /// The color ids dealt as full tubes: every color once, plus one
     /// extra tube for each duplicated color (spread across the palette
     /// so twins are not neighbouring hues).
+    /// Hue-spread introduction order (see colorTubes). Also the
+    /// legacy-save migration map: pre-spread saves dealt raw ids
+    /// 0..<colors, so legacy id i is today's hueSpread[i].
+    static let hueSpread = [0, 5, 3, 7, 1, 4, 2, 6, 8, 9]
+
+    /// Rewrite a pre-hue-spread saved run into today's ids
+    /// (r7 review P1-2: levels 1-44 in-progress saves were wiped
+    /// on update because the validator compares ids by value).
+    /// Returns nil if any segment id is outside the legacy range.
+    static func migrateLegacyRun(_ run: SavedRun) -> SavedRun? {
+        func map(_ tubes: [TubeState]) -> [TubeState]? {
+            var out: [TubeState] = []
+            for tube in tubes {
+                var segments: [Int] = []
+                for id in tube.segments {
+                    guard hueSpread.indices.contains(id) else { return nil }
+                    segments.append(hueSpread[id])
+                }
+                out.append(TubeState(segments: segments))
+            }
+            return out
+        }
+        guard let current = map(run.current.tubes) else { return nil }
+        var history: [TurnSnapshot] = []
+        for turn in run.history {
+            guard let tubes = map(turn.tubes) else { return nil }
+            history.append(TurnSnapshot(tubes: tubes, moves: turn.moves))
+        }
+        return SavedRun(
+            current: TurnSnapshot(tubes: current, moves: run.current.moves),
+            history: history, extraBottle: run.extraBottle)
+    }
+
     static func colorTubes(colors: Int, duplicates: Int,
                            levelIndex: Int = 0) -> [Int] {
         precondition(colors <= ColorCatalog.names.count,
@@ -73,8 +107,7 @@ enum LevelGenerator {
         // Blueberry, Bubblegum, Lagoon. Deals stay isomorphic —
         // same shapes/pars, permuted identities — so stored
         // stars per index remain valid.
-        let spread = [0, 5, 3, 7, 1, 4, 2, 6, 8, 9]
-        var ids = Array(spread.prefix(colors))
+        var ids = Array(hueSpread.prefix(colors))
         // The duplicated hue rotates by level (step 3, coprime with
         // 10): the old constant formula made Lemon the duplicate in
         // every level 74-100, and collided with itself at

@@ -173,14 +173,18 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
         XCTAssertEqual(app.staticTexts["player-level"].label, "Apothecary Level 1")
+        // Prose is expandable in the 168pt panel (r6): expand,
+        // verify next-unlock, collapse so the card stays hittable.
+        app.buttons["panel-details-toggle"].tap()
         XCTAssertTrue(app.staticTexts["next-unlock"].label.contains("Apothecary Level 2"))
+        app.buttons["panel-details-toggle"].tap()
         XCTAssertEqual(app.buttons["booster-undo"].value as? String, "10 boosters")
         XCTAssertEqual(app.buttons["booster-hint"].value as? String, "5 boosters")
         XCTAssertEqual(app.buttons["booster-shuffle"].value as? String, "3 boosters")
         XCTAssertEqual(app.buttons["booster-extraBottle"].value as? String, "3 boosters")
         XCTAssertEqual(app.buttons["booster-magicPour"].value as? String, "2 boosters")
 
-        // Step 2: the panel is 24-28% of the app width (240pt of 874).
+        // Step 2: the panel is 18-20% of the app width (168pt of 874, r6).
         // DIAGNOSTIC (run 48323781338): the ratio read 0.3455 (302pt)
         // twice despite the content-width cap, so print the frames and
         // find what is actually 302 wide before changing layout again.
@@ -194,8 +198,8 @@ final class GameFlowUITests: XCTestCase {
             print("PANEL-CHILD-OVERFLOW id=\(el.identifier) frame=\(el.frame)")
         }
         let panelRatio = panel.frame.width / app.frame.width
-        XCTAssertGreaterThanOrEqual(panelRatio, 0.24)
-        XCTAssertLessThanOrEqual(panelRatio, 0.28)
+        XCTAssertGreaterThanOrEqual(panelRatio, 0.18)
+        XCTAssertLessThanOrEqual(panelRatio, 0.20)
 
         // The restoration card is live during play: real derived
         // progress (unlocked 50 = 49 completed = 7 of 10 pieces), on
@@ -1199,7 +1203,7 @@ final class GameFlowUITests: XCTestCase {
     }
 
     /// Density decision (Dec 10): the ladder now runs to level 100,
-    /// capping at 13 bottles (7+6, two shelves) with the 240pt panel
+    /// capping at 13 bottles (7+6, two shelves) with the 168pt panel
     /// permanently visible. Level 100 is the densest board: every tube
     /// hittable at 44pt+, inside the screen, left of the panel, no
     /// overlaps. Captures the 100-level grid and the dense board.

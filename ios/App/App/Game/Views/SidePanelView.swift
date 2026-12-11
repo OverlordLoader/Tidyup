@@ -23,7 +23,15 @@ struct GameSidePanel: View {
     private let parchment = CabinetTheme.honeyOak.parchmentColor
     private let parchmentDeep = CabinetTheme.honeyOak.parchmentDeepColor
     private let darkText = CabinetTheme.honeyOak.darkTextColor
-    private let mutedText = CabinetTheme.honeyOak.darkTextColor.opacity(0.65)
+    // 0.85, not 0.65: muted captions must clear WCAG AA 4.5:1
+    // on parchmentDeep (r7 review: 2.65:1 at 0.65 on A9824F;
+    // 4.61:1 at 0.85 on C09A63).
+    private let mutedText = CabinetTheme.honeyOak.darkTextColor.opacity(0.85)
+    /// Prose (next-unlock / next-piece lines) is expandable so
+    /// the 168pt panel stays a glanceable HUD (r7 review:
+    /// recompose, another recolor won't flip download appeal).
+    @State private var showDetails = false
+    private var panelWidth: CGFloat { BoardGeometry.sidePanelWidth }
     private let walnut = CabinetTheme.honeyOak.walnutColor
     private let ivoryText = CabinetTheme.honeyOak.ivoryTextColor
     private let sage = CabinetTheme.honeyOak.sageColor
@@ -32,7 +40,7 @@ struct GameSidePanel: View {
         // The "side-panel" AX element is the parchment leaf below, NOT
         // the ScrollView and NOT this ZStack. Run 48408401086 proved
         // why: the ScrollView's own AX frame is (572,104,302,329) and
-        // is INVARIANT to every layout change — .frame(width: 240) at
+        // is INVARIANT to every layout change — .frame(width: panelWidth) at
         // every layer, sidePanelWidth 240->200, absolute .position(),
         // and hiding the scroll indicators (which did remove the scroll
         // bar + its 3x7 artifact from the tree: 44 descendants -> 42,
@@ -41,8 +49,8 @@ struct GameSidePanel: View {
         // ScrollView's content frame (viewport + insets: 240+62 wide,
         // top 52+52), not its layout frame — the exact inset mechanism
         // is unproven, but the invariance is: no layout change moves
-        // it. A leaf with no descendants cannot be inflated that way: its AX frame IS its layout frame (240pt,
-        // 27.5% of 874), by construction. So the identifier lives on
+        // it. A leaf with no descendants cannot be inflated that way: its AX frame IS its layout frame (168pt,
+        // 19.2% of 874), by construction. So the identifier lives on
         // the parchment leaf, the ScrollView is its sibling (never a
         // descendant of the identified element), and the ZStack itself
         // carries no identifier. The ScrollView stays: it is still the
@@ -74,12 +82,10 @@ struct GameSidePanel: View {
                     boosterGrid
                     restorationCard
                 }
-                // The content width is capped at the panel width minus its
-                // padding, and fixedSize(horizontal: false) makes the
-                // VStack take the proposed width instead of reporting its
-                // children's ideal width upward. The content genuinely
-                // fits 240pt (ends ~806 on screen).
-                .frame(width: 228)
+                // Content capped at panel width minus padding;
+                // fixedSize(horizontal: false) keeps the VStack at
+                // the proposed width (168pt panel, r6).
+                .frame(width: panelWidth - 12)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(6)
             }
@@ -92,9 +98,9 @@ struct GameSidePanel: View {
             // tree (44 -> 42 descendants) and the bar is chrome, not
             // content. Scrolling and all touch targets are unchanged.
             .scrollIndicators(.hidden)
-            .frame(width: 240)
+            .frame(width: panelWidth)
         }
-        .frame(width: 240)
+        .frame(width: panelWidth)
         // Content never paints past the parchment backing (r2
         // review: restoration card extended below the cream).
         .clipped()
@@ -102,13 +108,13 @@ struct GameSidePanel: View {
 
     // MARK: - Economy, level, streak, next unlock
 
-    /// One compact row at 240pt (Claude D3): the old two rows (currency
+    /// Economy at 168pt: currency chips, stars pill below (the old rows (currency
     /// chips, then a stars pill) plus the progress card spent five
     /// economy readouts on screen during play. Coins + gems + stars now
     /// share a single row; identifiers and labels are unchanged, and
     /// the freed ~40pt pulls the restoration card up above the fold.
     private var economyRow: some View {
-        HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             CurrencyHUD(variant: .parchment, compact: true, meta: meta)
             HStack(spacing: 4) {
                 Image(systemName: "star.fill")
@@ -146,12 +152,11 @@ struct GameSidePanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .accessibilityIdentifier("player-level")
-                Spacer()
-                Text("\(meta.xpIntoLevel) / \(meta.xpNeededForNextLevel) XP")
-                    .font(.caption2)
-                    .lineLimit(1)
-                    .foregroundColor(mutedText)
             }
+            Text("\(meta.xpIntoLevel) / \(meta.xpNeededForNextLevel) XP")
+                .font(.caption2)
+                .lineLimit(1)
+                .foregroundColor(mutedText)
             ProgressView(value: Double(meta.xpIntoLevel),
                          total: Double(meta.xpNeededForNextLevel))
                 .tint(sage)
@@ -161,19 +166,39 @@ struct GameSidePanel: View {
                     .font(.caption)
                 Text("Win streak \(meta.currentWinStreak)")
                     .font(.caption.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundColor(darkText)
                 Spacer()
                 Text("Best \(meta.bestWinStreak)")
                     .font(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundColor(mutedText)
             }
-            Text(nextUnlockText)
-                .font(.caption)
+            if showDetails {
+                Text(nextUnlockText)
+                    .font(.caption)
+                    .foregroundColor(darkText)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("next-unlock")
+            }
+            Button {
+                showDetails.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(showDetails ? "Less" : "Details")
+                        .font(.caption2.bold())
+                    Image(systemName: showDetails
+                          ? "chevron.up" : "chevron.down")
+                        .font(.caption2.bold())
+                }
                 .foregroundColor(darkText)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("next-unlock")
+                .frame(maxWidth: .infinity, minHeight: 28)
+            }
+            .accessibilityIdentifier("panel-details-toggle")
         }
         .padding(6)
         .background(parchmentDeep)
@@ -351,6 +376,8 @@ struct GameSidePanel: View {
                         .font(.caption)
                     Text("Cabinet Restoration")
                         .font(.subheadline.bold())
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                         .foregroundColor(darkText)
                     Spacer()
                     Text("\(restored.count)/\(CabinetRestoration.pieces.count)")
@@ -360,14 +387,16 @@ struct GameSidePanel: View {
                 ProgressView(value: Double(restored.count),
                              total: Double(CabinetRestoration.pieces.count))
                     .tint(sage)
-                Text(next.map {
-                    "Next: \($0.name) · \($0.requiredLevels - completed) level\($0.requiredLevels - completed == 1 ? "" : "s") to go"
-                } ?? "Fully restored.")
-                    .font(.caption)
-                    .foregroundColor(mutedText)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
+                if showDetails {
+                    Text(next.map {
+                        "Next: \($0.name) · \($0.requiredLevels - completed) level\($0.requiredLevels - completed == 1 ? "" : "s") to go"
+                    } ?? "Fully restored.")
+                        .font(.caption)
+                        .foregroundColor(mutedText)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)

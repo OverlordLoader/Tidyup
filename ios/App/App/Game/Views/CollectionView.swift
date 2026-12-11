@@ -94,7 +94,7 @@ struct CollectionView: View {
                     .font(.subheadline.bold())
                     .foregroundColor(restored
                         ? theme.darkTextColor
-                        : theme.darkTextColor.opacity(0.55))
+                        : theme.darkTextColor.opacity(0.85))
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
                     .fixedSize(horizontal: false, vertical: true)
@@ -107,7 +107,7 @@ struct CollectionView: View {
             Text(restored ? piece.detail
                           : "Complete \(piece.requiredLevels) levels to restore.")
                 .font(.caption)
-                .foregroundColor(theme.darkTextColor.opacity(restored ? 0.75 : 0.55))
+                .foregroundColor(theme.darkTextColor.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(10)

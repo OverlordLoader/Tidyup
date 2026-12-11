@@ -369,7 +369,7 @@ final class BottleNode: SKNode {
         // the frame. Weight now lives in the base band and rim.
         glass.strokeColor = UIColor(white: 1, alpha: 0.45)
         glass.lineWidth = 1.75
-        glass.zPosition = 10
+        glass.zPosition = SceneZ.bottleGlass
         addChild(glass)
         glassNode = glass
 
@@ -382,7 +382,7 @@ final class BottleNode: SKNode {
         baseBand.fillColor = UIColor(white: 1, alpha: 0.16)
         baseBand.strokeColor = UIColor(white: 1, alpha: 0.35)
         baseBand.lineWidth = 1
-        baseBand.zPosition = 11
+        baseBand.zPosition = SceneZ.bottleBaseBand
         addChild(baseBand)
 
         // Open neck: a dark elliptical mouth at the top of the neck, with
@@ -392,7 +392,7 @@ final class BottleNode: SKNode {
         mouth.fillColor = UIColor(hex: 0x1E130C).withAlphaComponent(0.9)
         mouth.strokeColor = UIColor(white: 1, alpha: 0.45)
         mouth.lineWidth = 1.5
-        mouth.zPosition = 12
+        mouth.zPosition = SceneZ.bottleMouth
         addChild(mouth)
 
         // Glass front: specular streaks down the left side. Positions
@@ -405,7 +405,7 @@ final class BottleNode: SKNode {
                                  cornerRadius: 3)
         stripe.fillColor = UIColor(white: 1, alpha: 0.18)
         stripe.strokeColor = .clear
-        stripe.zPosition = 11
+        stripe.zPosition = SceneZ.bottleBaseBand
         addChild(stripe)
         glassStreaks.append((stripe, stripe.alpha))
         let glint = SKShapeNode(rect: CGRect(x: -w / 2 + w * 0.30,
@@ -414,7 +414,7 @@ final class BottleNode: SKNode {
                                 cornerRadius: 1.5)
         glint.fillColor = UIColor(white: 1, alpha: 0.32)
         glint.strokeColor = .clear
-        glint.zPosition = 11
+        glint.zPosition = SceneZ.bottleBaseBand
         addChild(glint)
         glassStreaks.append((glint, glint.alpha))
         // Fainter streak down the right side, so the glass reads as a
@@ -425,7 +425,7 @@ final class BottleNode: SKNode {
                                       cornerRadius: 1)
         rightStreak.fillColor = UIColor(white: 1, alpha: 0.14)
         rightStreak.strokeColor = .clear
-        rightStreak.zPosition = 11
+        rightStreak.zPosition = SceneZ.bottleBaseBand
         addChild(rightStreak)
         glassStreaks.append((rightStreak, rightStreak.alpha))
 
@@ -464,7 +464,7 @@ final class BottleNode: SKNode {
         mask.fillColor = .white
         mask.strokeColor = .clear
         crop.maskNode = mask
-        crop.zPosition = 5
+        crop.zPosition = SceneZ.bottleLiquid
         liquidLayer = SKNode()
         crop.addChild(liquidLayer)
         addChild(crop)
@@ -562,7 +562,7 @@ final class BottleNode: SKNode {
         top.fillColor = UIColor(hex: 0xD9B380)
         top.strokeColor = .clear
         node.addChild(top)
-        node.zPosition = 13
+        node.zPosition = SceneZ.bottleCork
         addChild(node)
         corkNode = node
         if animate {
@@ -628,7 +628,7 @@ final class BottleNode: SKNode {
         hole.fillColor = UIColor(hex: CabinetTheme.honeyOak.deepWood)
         hole.strokeColor = .clear
         node.addChild(hole)
-        node.zPosition = 14
+        node.zPosition = SceneZ.bottleTag
         addChild(node)
         labelNode = node
         if animate {
