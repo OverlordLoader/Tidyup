@@ -543,7 +543,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
             }
         }
         let bandMeans = bandPars.map { Double($0.reduce(0, +)) / Double($0.count) }
-        print("DENSITY: band mean pars \(bandMeans.map { String(format: "%.1f", $0) }); slowest generate level \(slowestGenerate.index + 1) \(String(format: "%.3f", slowestGenerate.seconds))s")
+        FileHandle.standardError.write(Data("DENSITY: band mean pars \(bandMeans.map { String(format: "%.1f", $0) }); slowest generate level \(slowestGenerate.index + 1) \(String(format: "%.3f", slowestGenerate.seconds))s\n".utf8))
         for i in 1..<bandMeans.count {
             check(bandMeans[i] > bandMeans[i - 1], "Par climbs across density bands")
         }
@@ -554,7 +554,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
             let oracleDt = Date().timeIntervalSince(t0)
             check(oracle != nil, "Dead-end oracle solves fresh level \(index + 1)")
             let plan = magicPourPlan(tubes)
-            print("DENSITY: level \(index + 1) tubes=\(tubes.count) oracle=\(oracle?.count ?? -1) moves in \(String(format: "%.3f", oracleDt))s, magic plan \(plan == nil ? "nil" : "available")")
+            FileHandle.standardError.write(Data("DENSITY: level \(index + 1) tubes=\(tubes.count) oracle=\(oracle?.count ?? -1) moves in \(String(format: "%.3f", oracleDt))s, magic plan \(plan == nil ? "nil" : "available")\n".utf8))
         }
 
         // MATCH 7: one atomic ledger for all five kinds.
