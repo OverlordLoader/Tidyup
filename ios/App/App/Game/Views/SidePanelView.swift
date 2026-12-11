@@ -360,7 +360,7 @@ struct GameSidePanel: View {
                     .tint(sage)
                 Text(next.map {
                     "Next: \($0.name) · \($0.requiredLevels - completed) level\($0.requiredLevels - completed == 1 ? "" : "s") to go"
-                } ?? "Fully restored — tap to view the collection.")
+                } ?? "Fully restored.")
                     .font(.caption)
                     .foregroundColor(mutedText)
                     .lineLimit(2)

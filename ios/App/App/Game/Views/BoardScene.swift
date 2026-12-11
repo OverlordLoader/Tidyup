@@ -447,9 +447,12 @@ final class BoardScene: SKScene {
                     pane.position = CGPoint(x: sx, y: frameMidY)
                     pane.zPosition = -2.45
                     addChild(pane)
+                    // Sheen stays inside the pane: at frameH * 0.5
+                    // its rotation threw a long diagonal streak
+                    // across the cabinet bottom (r2 captures).
                     let sheen = SKSpriteNode(
                         color: UIColor(white: 1, alpha: 0.20),
-                        size: CGSize(width: 3, height: frameH * 0.5))
+                        size: CGSize(width: 3, height: frameH * 0.30))
                     sheen.position = CGPoint(x: sx - 1, y: frameMidY + frameH * 0.08)
                     sheen.zRotation = 0.18
                     sheen.zPosition = -2.44
@@ -620,7 +623,7 @@ final class BoardScene: SKScene {
                 rect: CGRect(x: -plaqueW / 2 + 6, y: -14,
                              width: plaqueW - 12, height: 28),
                 cornerRadius: 4)
-            inner.fillColor = UIColor(hex: theme.brassLight).withAlphaComponent(0.55)
+            inner.fillColor = UIColor(hex: theme.brassLight).withAlphaComponent(0.25)
             inner.strokeColor = UIColor(hex: theme.brassDark).withAlphaComponent(0.6)
             inner.lineWidth = 1
             inner.position = plaque.position
