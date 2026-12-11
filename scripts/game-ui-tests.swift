@@ -198,13 +198,13 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertLessThanOrEqual(panelRatio, 0.28)
 
         // The restoration card is live during play: real derived
-        // progress (fresh player: 0 of 10 pieces), on screen, tapping
-        // through to the collection.
+        // progress (unlocked 50 = 49 completed = 7 of 10 pieces), on
+        // screen, tapping through to the collection.
         let restorationCard = app.buttons["restoration-card"]
         XCTAssertTrue(restorationCard.exists)
         XCTAssertTrue(restorationCard.isHittable)
-        XCTAssertTrue(restorationCard.label.contains("0 of 10 pieces restored"),
-                      "fresh player restoration reads 0 of 10: \(restorationCard.label)")
+        XCTAssertTrue(restorationCard.label.contains("7 of 10 pieces restored"),
+                      "unlocked-50 restoration reads 7 of 10: \(restorationCard.label)")
 
         // Every tube is tappable, inside the app, left of the panel, and
         // never overlapping another tube or the panel.
