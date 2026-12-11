@@ -90,9 +90,10 @@ struct CollectionView: View {
                     .foregroundColor(restored
                         ? theme.darkTextColor
                         : theme.darkTextColor.opacity(0.55))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer()
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 if restored {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(theme.sageColor)
