@@ -32,6 +32,11 @@ final class BoardScene: SKScene {
     /// Nil keeps the old full-screen portrait layout.
     var playRect: CGRect?
 
+    /// Restored cabinet pieces (0-10), shown as brass pips on the
+    /// cornice so restoration is visible IN the board frame — the
+    /// store screenshot — not only on home/collection screens.
+    var restoredPieceCount: Int = 0
+
     /// Re-lay out for a new play rect (rotation / safe-area change). A
     /// rebuild mid-animation waits for the queue to drain first.
     func updatePlayRect(_ rect: CGRect?) {
@@ -391,6 +396,27 @@ final class BoardScene: SKScene {
                 knob.position = CGPoint(x: sx, y: frameMidY)
                 knob.zPosition = -2.4
                 addChild(knob)
+            }
+            // Restoration pips on the cornice: one per cabinet piece,
+            // brass when restored, dim when not. First payoff lands
+            // at 1 completed level, second at 3.
+            let pipCount = CabinetRestoration.pieces.count
+            let pipSpacing: CGFloat = 16
+            let pipStartX = pr.midX - pipSpacing * CGFloat(pipCount - 1) / 2
+            for i in 0..<pipCount {
+                let pip = SKShapeNode(circleOfRadius: 4)
+                let restored = i < restoredPieceCount
+                pip.fillColor = restored
+                    ? UIColor(hex: theme.brassLight)
+                    : UIColor(white: 1, alpha: 0.14)
+                pip.strokeColor = restored
+                    ? UIColor(hex: theme.brassDark)
+                    : UIColor(white: 1, alpha: 0.10)
+                pip.lineWidth = 1
+                pip.position = CGPoint(x: pipStartX + CGFloat(i) * pipSpacing,
+                                       y: frameTop - 6)
+                pip.zPosition = -2.3
+                addChild(pip)
             }
             // Cornice rail over the top shelf + base rail under the
             // bottom plank, each with a honey-oak top edge line.

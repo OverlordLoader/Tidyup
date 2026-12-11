@@ -104,9 +104,12 @@ struct GameView: View {
                     )
                     .frame(width: Self.sidePanelWidth,
                            height: geo.size.height - Self.hudHeight)
+                    // .position resolves inside the VStack slot, which
+                    // already starts below the HUD — adding hudHeight
+                    // here double-counted it and pushed the panel 31pt
+                    // off the bottom (other-guys review, Dec 11).
                     .position(x: geo.size.width - Self.sidePanelWidth / 2,
-                              y: Self.hudHeight
-                                + (geo.size.height - Self.hudHeight) / 2)
+                              y: (geo.size.height - Self.hudHeight) / 2)
                 }
                 if engine.levelNumber == 74 && !duplicateNoteSeen && !engine.won {
                     duplicateColorNote
@@ -127,6 +130,10 @@ struct GameView: View {
                     s.scaleMode = .resizeFill
                     s.reduceMotion = reduceMotion
                     s.playRect = playRect(for: geo.size, insets: geo.safeAreaInsets)
+                    s.restoredPieceCount = CabinetRestoration.restoredPieces(
+                        completedLevels: CabinetRestoration.completedLevels(
+                            stars: progress.stars, unlocked: progress.unlocked,
+                            totalLevels: LevelGenerator.totalLevels)).count
                     engine.onEvent = { [weak s] event in s?.handle(event) }
                     scene = s
                 }
@@ -517,21 +524,21 @@ struct GameView: View {
     /// GeometryReader, so the panel never sits under the camera cutout
     /// and the tubes never slide under the panel.
     private func playRect(for size: CGSize, insets: EdgeInsets) -> CGRect {
-        // Density decision (Dec 10): the trailing safe-area inset was
-        // subtracted from the board AND left bare between board and
-        // panel — ~62pt of dead recess on a 16 Pro, 13.8% of the width
-        // with the leading side, where the approved mock's cabinet runs
-        // edge to edge. The board now extends to 8pt short of the panel.
-        // Floored at the old width so inset-free phones (SE) never lose
-        // board: their rect already ends at the panel, and 7 columns
-        // (the 13/14-bottle cap) needs every point of it.
-        let legacyWidth = size.width - insets.leading - insets.trailing
-            - Self.sidePanelWidth
-        let boardWidth = max(1, legacyWidth,
-                             size.width - insets.leading
-                                - Self.sidePanelWidth - 8)
-        let boardHeight = max(1, size.height - insets.top - insets.bottom
-                              - Self.hudHeight)
+        // Coordinate spaces (other-guys review, Dec 11): `size` is the
+        // SAFE-AREA size (750x381 on a 16 Pro) while the scene runs in
+        // window space (874x402). The old code subtracted the insets
+        // from the already-safe size — a double subtraction that left
+        // the board 70pt short of the panel (194pt dead margin, 28%
+        // bare wall at Level 100). Correct derivation: the panel's
+        // left edge in window space is insets.leading + size.width -
+        // sidePanelWidth; the board runs from insets.leading to 8pt
+        // short of it, so boardWidth = size.width - panel - 8 with NO
+        // inset term. Height likewise: safe height minus HUD only
+        // (insets.top/bottom are already excluded from size.height).
+        // SE (no insets): 667-240-8 = 419 wide, 375-52 = 323 tall;
+        // 7 columns at the 45pt floor need 374pt of the 387 available.
+        let boardWidth = max(1, size.width - Self.sidePanelWidth - 8)
+        let boardHeight = max(1, size.height - Self.hudHeight)
         return CGRect(x: insets.leading, y: insets.bottom,
                       width: boardWidth, height: boardHeight)
     }
@@ -550,8 +557,14 @@ struct GameView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // Layout positions are scene (window, y-up) coords;
+                // this ZStack ignores the safe area, so convert with
+                // the WINDOW height, not the safe-area size.height
+                // (the old code shifted every touch target 21pt up
+                // on a 16 Pro).
                 .position(x: layout.positions[index].x,
-                          y: size.height - layout.positions[index].y - height / 2)
+                          y: size.height + insets.top + insets.bottom
+                            - layout.positions[index].y - height / 2)
                 .disabled(engine.busy || engine.won)
                 .accessibilityLabel(tubeDescription(index))
                 .accessibilityIdentifier("tube-\(index)")

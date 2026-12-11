@@ -115,13 +115,13 @@ enum LiquidRenderer {
     /// tick would churn allocations mid-animation. Same for the sheen.
     private static var gradientTextures: [Int: SKTexture] = [:]
     private static let sheenTexture: SKTexture = NodeTextures.verticalGradient(
-        top: UIColor(white: 1, alpha: 0.22), bottom: UIColor(white: 1, alpha: 0))
+        top: UIColor(white: 1, alpha: 0.08), bottom: UIColor(white: 1, alpha: 0))
 
     /// Cylindrical shading overlay shared by every liquid column.
     private static let cylinderTexture: SKTexture = NodeTextures.horizontalGradient(stops: [
         (UIColor(white: 0, alpha: 0.20), 0),
         (UIColor(white: 0, alpha: 0.02), 0.22),
-        (UIColor(white: 1, alpha: 0.20), 0.42),
+        (UIColor(white: 1, alpha: 0.12), 0.42),
         (UIColor(white: 1, alpha: 0.02), 0.62),
         (UIColor(white: 0, alpha: 0.22), 1),
     ])
@@ -129,7 +129,7 @@ enum LiquidRenderer {
     private static func gradientTexture(for color: GameColor, id: Int) -> SKTexture {
         if let tex = gradientTextures[id] { return tex }
         let tex = NodeTextures.verticalGradient(
-            top: color.skColor.lightened(0.16), bottom: color.skColor.darkened(0.07))
+            top: color.skColor.lightened(0.14), bottom: color.skColor.darkened(0.07))
         gradientTextures[id] = tex
         return tex
     }
@@ -202,12 +202,12 @@ enum LiquidRenderer {
         surface.position = CGPoint(x: 0, y: -meniscusH / 2)
         surface.fillColor = topColor.lightSK
         surface.strokeColor = .clear
-        surface.alpha = 0.95
+        surface.alpha = 0.75
         node.addChild(surface)
         let glossH = max(2, meniscusH * 0.375)
         let gloss = SKShapeNode(ellipseOf: CGSize(width: (w - 6) * 0.7, height: glossH))
         gloss.position = CGPoint(x: 0, y: -glossH / 2)
-        gloss.fillColor = UIColor(white: 1, alpha: 0.9)
+        gloss.fillColor = UIColor(white: 1, alpha: 0.6)
         gloss.strokeColor = .clear
         node.addChild(gloss)
         // Color Assistance: one SMALL glyph per color run, centered in

@@ -266,10 +266,14 @@ final class GameEngine: ObservableObject {
         }
         // No forward solution: walk the undo history for the nearest
         // solvable board. A hint that points backwards is the way out.
+        // Bounded (other-guys review): at most 10 boards at the
+        // 2,000-node Magic Pour budget — the old walk ran a 10,000-node
+        // search per history entry synchronously on the main thread
+        // (30 searches at move 30 of Level 100 = a freeze).
         guard !history.isEmpty else { return nil }
-        for steps in 1...history.count {
+        for steps in 1...min(history.count, 10) {
             let board = history[history.count - steps].tubes
-            if magicPourSolution(board, nodeLimit: Self.deadEndNodeLimit) != nil {
+            if magicPourSolution(board, nodeLimit: 2_000) != nil {
                 let text = "Undo \(steps) move\(steps == 1 ? "" : "s") to get unstuck"
                 return HintSuggestion(move: nil, undoSteps: steps, text: text)
             }
@@ -379,8 +383,14 @@ final class GameEngine: ObservableObject {
     private func refreshDeadEnd() {
         guard !won, !isSolved(tubes) else { deadEnd = false; return }
         if plannedMagicPour() != nil { deadEnd = false; return }
-        deadEnd = magicPourSolution(tubes, nodeLimit: Self.deadEndNodeLimit,
-                                    depthLimit: 128) == nil
+        // Only a PROVEN dead board lights "Stuck!": budget exhaustion
+        // on a dense mid-run board is not proof (false-Stuck! risk).
+        if case .provenDead = magicPourSearch(
+            tubes, nodeLimit: Self.deadEndNodeLimit, depthLimit: 128) {
+            deadEnd = true
+        } else {
+            deadEnd = false
+        }
     }
 
     func restart() {

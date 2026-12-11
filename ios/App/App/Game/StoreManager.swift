@@ -15,6 +15,12 @@ final class StoreManager: ObservableObject {
 
     static let allProductIDs = [removeAdsID, magicPourPackID]
 
+    /// Purchases kill switch (Henry's standing rule: purchases stay
+    /// disabled). Enforced HERE, in code — not by the products merely
+    /// not existing in App Store Connect. Every purchase/restore path
+    /// checks this first; flipping it is a deliberate, reviewed act.
+    static let purchasesEnabled = false
+
     @Published private(set) var removeAds = false
     @Published private(set) var magicPourCount = 0
     /// Stock counts for the unified booster set (MATCH 7). Magic Pour keeps
@@ -150,7 +156,7 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     func purchase(_ product: Product) async {
-        guard !purchaseInProgress else { return }
+        guard Self.purchasesEnabled, !purchaseInProgress else { return }
         purchaseInProgress = true
         defer { purchaseInProgress = false }
         do {
@@ -173,7 +179,7 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     func restorePurchases() async {
-        guard !purchaseInProgress else { return }
+        guard Self.purchasesEnabled, !purchaseInProgress else { return }
         purchaseInProgress = true
         defer { purchaseInProgress = false }
         do {

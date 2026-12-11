@@ -237,18 +237,33 @@ func starsForMoves(_ moves: Int, par: Int) -> Int {
 /// Find a complete legal solution before spending a booster. A partial search
 /// is never used: preserving color counts alone does not prove solvability.
 /// Hard node/depth limits bound work, including on a dead-ended player board.
-func magicPourSolution(_ tubes: [TubeState], nodeLimit: Int = 2_000,
-                       depthLimit: Int = 128) -> [PourMove]? {
+/// Solver outcome with the exhaustion case named: a search that ran
+/// out of budget has NOT proved the board dead, and must never be
+/// reported as a dead end (the no-fail-state promise). Only
+/// `.provenDead` — the whole reachable space searched within budget —
+/// may light the "Stuck!" banner.
+enum SolverResult {
+    case solved([PourMove])
+    case provenDead
+    case exhausted
+}
+
+func magicPourSearch(_ tubes: [TubeState], nodeLimit: Int = 2_000,
+                     depthLimit: Int = 128) -> SolverResult {
     guard nodeLimit > 0, depthLimit > 0, !isSolved(tubes),
-          tubes.allSatisfy({ $0.segments.count <= tubeCapacity }) else { return nil }
+          tubes.allSatisfy({ $0.segments.count <= tubeCapacity }) else { return .provenDead }
     let counts = Dictionary(grouping: tubes.flatMap(\.segments), by: { $0 })
-    guard counts.values.allSatisfy({ $0.count % tubeCapacity == 0 }) else { return nil }
+    guard counts.values.allSatisfy({ $0.count % tubeCapacity == 0 }) else { return .provenDead }
     var visited = Set<[[Int]]>()
     var expanded = 0
+    var exhausted = false
 
     func search(_ board: [TubeState], depth: Int) -> [PourMove]? {
         if isSolved(board) { return [] }
-        guard depth < depthLimit, expanded < nodeLimit else { return nil }
+        guard depth < depthLimit, expanded < nodeLimit else {
+            exhausted = true
+            return nil
+        }
         // Tube positions do not affect rules; canonicalization avoids exploring
         // permutations of empty tubes or simply moving a uniform stack.
         let key = board.map(\.segments).sorted { $0.lexicographicallyPrecedes($1) }
@@ -273,14 +288,24 @@ func magicPourSolution(_ tubes: [TubeState], nodeLimit: Int = 2_000,
             return $0.to < $1.to
         }
         for move in candidates {
-            guard expanded < nodeLimit else { break }
+            guard expanded < nodeLimit else { exhausted = true; break }
             var next = board
             applyPour(tubes: &next, move: move)
             if let tail = search(next, depth: depth + 1) { return [move] + tail }
         }
         return nil
     }
-    return search(tubes, depth: 0)
+    if let solution = search(tubes, depth: 0) { return .solved(solution) }
+    return exhausted ? .exhausted : .provenDead
+}
+
+func magicPourSolution(_ tubes: [TubeState], nodeLimit: Int = 2_000,
+                       depthLimit: Int = 128) -> [PourMove]? {
+    if case .solved(let moves) = magicPourSearch(
+        tubes, nodeLimit: nodeLimit, depthLimit: depthLimit) {
+        return moves
+    }
+    return nil
 }
 
 /// Execute only the prefix ending at the first newly completed tube. The

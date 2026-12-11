@@ -121,7 +121,7 @@ struct SettingsView: View {
             }
             .padding(.vertical, 4)
         }
-        .disabled(store.removeAds || store.removeAdsProduct == nil || store.purchaseInProgress)
+        .disabled(!StoreManager.purchasesEnabled || store.removeAds || store.removeAdsProduct == nil || store.purchaseInProgress)
     }
 
     private var boosterRow: some View {
@@ -154,7 +154,7 @@ struct SettingsView: View {
             }
             .padding(.vertical, 4)
         }
-        .disabled(store.magicPourPackProduct == nil || store.purchaseInProgress)
+        .disabled(!StoreManager.purchasesEnabled || store.magicPourPackProduct == nil || store.purchaseInProgress)
     }
 
     private var restoreRow: some View {

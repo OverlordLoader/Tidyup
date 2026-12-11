@@ -472,27 +472,28 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(!deadEngine.deadEnd, "The spare holder clears the banner state")
         check(deadEngine.tubes.count == deadTubeCount + 1, "Rescue adds exactly one tube")
 
-        // Package C landscape + density decision (Dec 10): the board
-        // lives in the play rect left of the 240pt side panel. Real
-        // geometry, mirroring GameView.playRect (board extends to 8pt
-        // short of the panel, floored at the legacy inset width):
-        // iPhone 16 Pro landscape 874x402 (62/62 side insets, 21 bottom)
-        // and iPhone SE landscape 667x375 (no insets — the binding
-        // device: 7 columns max, so the ladder caps at 13 bottles,
-        // 14 with the spare holder). Every tube, including the +1
-        // spare holder, stays inside the rect on at most two shelves,
-        // at the full 45pt floor width, touch targets 44pt+ apart.
+        // Package C landscape + density decision (Dec 10), geometry
+        // corrected Dec 11 (other-guys review): geo.size is the
+        // SAFE-AREA size; GameView.playRect derives boardWidth =
+        // safeWidth - panel - 8 and boardHeight = safeHeight - HUD,
+        // with NO further inset subtraction (the old mirror encoded
+        // the double-subtraction bug). 16 Pro: safe 750x381, board
+        // 502x329 at x=62. SE: safe = screen 667x375, board 419x323.
+        // Every tube, including the +1 spare holder, stays inside
+        // the rect on at most two shelves, at the full 45pt floor
+        // width, touch targets 44pt+ apart.
         for (screen, leading, trailing, bottomInset) in [
             (CGSize(width: 874, height: 402), CGFloat(62), CGFloat(62), CGFloat(21)),
             (CGSize(width: 667, height: 375), CGFloat(0), CGFloat(0), CGFloat(0)),
         ] {
             let panelWidth: CGFloat = 240
             let hudHeight: CGFloat = 52
-            let legacyWidth = screen.width - leading - trailing - panelWidth
-            let boardWidth = max(legacyWidth, screen.width - leading - panelWidth - 8)
+            let safeWidth = screen.width - leading - trailing
+            let safeHeight = screen.height - bottomInset
+            let boardWidth = safeWidth - panelWidth - 8
             let playRect = CGRect(x: leading, y: bottomInset,
                                   width: boardWidth,
-                                  height: screen.height - hudHeight - bottomInset)
+                                  height: safeHeight - hudHeight)
             for index in 0..<LevelGenerator.totalLevels {
                 let count = LevelGenerator.generate(index: index).tubes.count
                 for tubes in [count, count + 1] {
@@ -555,6 +556,48 @@ enum Haptics { static func tap() {}; static func complete() {} }
             let plan = magicPourPlan(tubes)
             FileHandle.standardError.write(Data("DENSITY: level \(index + 1) tubes=\(tubes.count) oracle=\(oracle?.count ?? -1) moves in \(String(format: "%.3f", oracleDt))s, magic plan \(plan == nil ? "nil" : "available")\n".utf8))
         }
+
+        // Solver honesty (other-guys review, Dec 11): budget
+        // exhaustion is NOT a proven dead end, Magic Pour
+        // availability is ASSERTED on mid-run dense boards (not
+        // printed), and the duplicated hue rotates across the top
+        // band instead of always being Lemon.
+        if case .exhausted = magicPourSearch(
+            LevelGenerator.generate(index: 99).tubes, nodeLimit: 1) {
+            // expected
+        } else {
+            check(false, "Node-limit exhaustion reports .exhausted, never provenDead")
+        }
+        for index in [73, 87, 99] {
+            let tubes = LevelGenerator.generate(index: index).tubes
+            guard let solution = magicPourSolution(
+                tubes, nodeLimit: GameEngine.deadEndNodeLimit) else {
+                check(false, "Oracle solves level \(index + 1) for mid-run replay")
+                continue
+            }
+            for steps in [5, 10, 15] where steps < solution.count {
+                var mid = tubes
+                for move in solution.prefix(steps) {
+                    applyPour(tubes: &mid, move: move)
+                }
+                check(magicPourPlan(mid) != nil,
+                      "Magic Pour plan available mid-run level \(index + 1) after \(steps) pours")
+                var spared = mid
+                spared.append(TubeState(segments: []))
+                check(magicPourPlan(spared) != nil,
+                      "Magic Pour plan available mid-run +spare level \(index + 1) after \(steps) pours")
+            }
+        }
+        var duplicateHues = Set<Int>()
+        for index in 74..<100 {
+            let counts = Dictionary(grouping: LevelGenerator.generate(index: index)
+                .tubes.flatMap(\.segments), by: { $0 })
+            for (color, segments) in counts where segments.count == 8 {
+                duplicateHues.insert(color)
+            }
+        }
+        check(duplicateHues.count > 3,
+              "Duplicated hue rotates across levels 75-100 (saw \(duplicateHues.count) hues)")
 
         // MATCH 7: one atomic ledger for all five kinds.
         let boosterSuite = "tidyup.tests.boosters.\(UUID().uuidString)"

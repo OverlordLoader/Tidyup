@@ -296,7 +296,7 @@ final class GameFlowUITests: XCTestCase {
                     // the tap and the glow (fade 0.25s, hold 0.8s) is at
                     // full alpha 0.85-1.65s. Settle stays 1.2s total.
                     Thread.sleep(forTimeInterval: 0.9)
-                    self.capture("completed-bottle-glow-peak")
+                    self.captureFullFrame("completed-bottle-glow-peak")
                     Thread.sleep(forTimeInterval: 0.3)
                 } else {
                     Thread.sleep(forTimeInterval: 1.2)
@@ -312,7 +312,7 @@ final class GameFlowUITests: XCTestCase {
         }
         for (i, move) in solution.prefix(2).enumerated() { playMove(move, i == 0, i == 1) }
         ready(app.buttons["tube-0"])
-        capture("landscape-midrun")
+        captureFullFrame("landscape-midrun")
         // Full-frame probe (Package C-L): the app-window capture above
         // is 1206x1206 with the side panel cut off; this one should be
         // the whole 2622x1206 screen with the panel visible.
@@ -325,18 +325,18 @@ final class GameFlowUITests: XCTestCase {
             // and the glow is gone by ~1.9s, so it will be a plain
             // corked bottle. The 2s wait below is for the cork +
             // seamless-liquid shot.
-            capture("completed-bottle-glow")
+            captureFullFrame("completed-bottle-glow")
             Thread.sleep(forTimeInterval: 2)
-            capture("completed-bottle")
+            captureFullFrame("completed-bottle")
             captureFullFrame("completed-bottle-fullframe")
             completedBottle = true
         } else {
             for move in solution.dropFirst(2).prefix(8) {
                 playMove(move, false, false)
                 if anyComplete() {
-                    capture("completed-bottle-glow")
+                    captureFullFrame("completed-bottle-glow")
                     Thread.sleep(forTimeInterval: 2)
-                    capture("completed-bottle")
+                    captureFullFrame("completed-bottle")
                     captureFullFrame("completed-bottle-fullframe")
                     completedBottle = true
                     break
@@ -354,7 +354,7 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["boosters-button"].tap()
         XCTAssertTrue(app.staticTexts["shop-coming-soon"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["buy-undo-3"].exists)
-        capture("booster-shop-landscape")
+        captureFullFrame("booster-shop-landscape")
         app.buttons["Done"].tap()
         ready(app.buttons["tube-0"])
 
@@ -368,12 +368,12 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
         XCTAssertEqual(app.staticTexts["player-level"].label, "Apothecary Level 1")
-        capture("home-hud")
+        captureFullFrame("home-hud")
         // Play goes straight to level 1 on a fresh simulator (Claude #9).
         app.buttons["Play"].tap()
         let tube = app.buttons["tube-0"]
         ready(tube)
-        capture("level-1-before")
+        captureFullFrame("level-1-before")
 
         let originalDescription = tube.label
         let magic = app.buttons["Magic Pour"]
@@ -381,7 +381,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(magic.value as? String, "2 boosters")
         magic.tap()
         ready(app.buttons["Undo"])
-        capture("magic-pour-completed")
+        captureFullFrame("magic-pour-completed")
         // Package C: Undo is stocked now — generous starter stock (10),
         // one debit per undo, never a refund.
         XCTAssertEqual(app.buttons["Undo"].value as? String, "10 boosters")
@@ -423,8 +423,8 @@ final class GameFlowUITests: XCTestCase {
         // which levels 1 -> 2 and pays 50 coins + 1 booster (75 total).
         XCTAssertEqual(app.staticTexts["win-reward"].label, "+25 coins, +100 XP")
         XCTAssertTrue(app.staticTexts["level-up-celebration"].exists)
-        capture("level-up")
-        capture("level-1-win")
+        captureFullFrame("level-up")
+        captureFullFrame("level-1-win")
         app.buttons["Next"].tap()
         ready(app.buttons["tube-0"])
         XCTAssertTrue(app.staticTexts["Level 2"].exists)
@@ -434,9 +434,9 @@ final class GameFlowUITests: XCTestCase {
         // the 75 earned coins stay on the levels HUD.
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
-        capture("levels-hud")
+        captureFullFrame("levels-hud")
         XCTAssertFalse(app.staticTexts["Level Complete!"].exists)
-        capture("levels-after-next")
+        captureFullFrame("levels-after-next")
         app.buttons["Settings"].tap()
         // Product lookup may report the real simulator's unavailable store.
         // Wait for that lookup to settle, then dismiss only its informational alert.
@@ -446,12 +446,12 @@ final class GameFlowUITests: XCTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [lookupSettled], timeout: 30), .completed)
         if storeAlert.waitForExistence(timeout: 2) {
-            capture("settings-store-feedback")
+            captureFullFrame("settings-store-feedback")
             storeAlert.buttons["OK"].tap()
         }
         ready(app.buttons["Retry loading store"])
         ready(app.buttons["Done"])
-        capture("settings-appearance")
+        captureFullFrame("settings-appearance")
         app.buttons["Done"].tap()
         ready(app.buttons["level-2"])
         XCUIDevice.shared.press(.home)
@@ -501,7 +501,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["stat-daily-streak"].label, "1")
         reveal(app.staticTexts["stat-chests-opened"])
         XCTAssertEqual(app.staticTexts["stat-chests-opened"].label, "0")
-        capture("stats-page")
+        captureFullFrame("stats-page")
         app.buttons["Done"].tap()
         ready(app.buttons["level-2"])
     }
@@ -555,7 +555,7 @@ final class GameFlowUITests: XCTestCase {
         // match the witness applied to the fresh board. If a tap missed,
         // fail here with the board state instead of waiting on the banner.
         ready(app.buttons["tube-0"])
-        capture("dead-end-board")
+        captureFullFrame("dead-end-board")
         var expectedBoard = freshBoard
         for move in witness.path { applyPour(tubes: &expectedBoard, move: move) }
         for index in freshBoard.indices {
@@ -575,7 +575,7 @@ final class GameFlowUITests: XCTestCase {
             print("DEAD-END MISSING — buttons: \(buttons)")
             XCTFail("dead-end banner did not appear after witness pours")
         }
-        capture("dead-end-banner")
+        captureFullFrame("dead-end-banner")
         // Full-frame probe (Package C-L): the banner lives in the side
         // panel, invisible in the 1206x1206 app-window capture above;
         // this one should be the whole 2622x1206 screen with it visible.
@@ -637,7 +637,7 @@ final class GameFlowUITests: XCTestCase {
         }
         XCTAssertTrue(legal, "hinted pour is legal on the fresh board: \(hint)")
         XCTAssertEqual(stockValue(app.buttons["booster-hint"]), hintBefore - 1)
-        capture("hint-shown")
+        captureFullFrame("hint-shown")
 
         // Shuffle: the board changes, stays solvable (reconstructed from
         // the tube VoiceOver labels), stock drops by exactly 1.
@@ -653,7 +653,7 @@ final class GameFlowUITests: XCTestCase {
         let rebuilt = freshBoard.indices.map { uiParseTubeLabel(app.buttons["tube-\($0)"].label) }
         XCTAssertNotNil(magicPourSolution(rebuilt, nodeLimit: 10_000),
                         "shuffled board is solver-certified")
-        capture("shuffle-certified")
+        captureFullFrame("shuffle-certified")
 
         // Extra Bottle: a usable spare tube appears; stock drops by 1.
         // The board is now 8 tubes of dense, colorful play — the mid-run
@@ -666,15 +666,15 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(spare.isHittable)
         XCTAssertEqual(spare.label, "Tube \(freshBoard.count + 1), empty")
         XCTAssertEqual(stockValue(app.buttons["booster-extraBottle"]), bottleBefore - 1)
-        capture("extra-bottle-added")
-        capture("booster-panel-midrun")
+        captureFullFrame("extra-bottle-added")
+        captureFullFrame("booster-panel-midrun")
 
         // Booster sheet: stock + coming-soon, no purchase path.
         app.buttons["boosters-button"].tap()
         XCTAssertTrue(app.staticTexts["shop-coming-soon"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["buy-undo-3"].exists)
         XCTAssertFalse(app.buttons["buy-undo-10"].exists)
-        capture("booster-shop")
+        captureFullFrame("booster-shop")
         app.buttons["Done"].tap()
         ready(app.buttons["tube-0"])
 
@@ -705,7 +705,7 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["daily-challenge"].tap()
         ready(app.buttons["tube-0"])
         XCTAssertTrue(app.staticTexts["daily-title"].exists)
-        capture("daily-board-before")
+        captureFullFrame("daily-board-before")
         for (offset, move) in solution.enumerated() {
             ready(app.buttons["tube-\(move.from)"])
             app.buttons["tube-\(move.from)"].tap()
@@ -713,14 +713,14 @@ final class GameFlowUITests: XCTestCase {
             if offset == 1 {
                 // Realistic mid-run state for the fun check: dense, colorful,
                 // several tubes part-filled — never a sparse empty board.
-                capture("daily-board-midrun")
+                captureFullFrame("daily-board-midrun")
             }
         }
         XCTAssertTrue(app.staticTexts["Daily Complete!"].waitForExistence(timeout: 15))
         // Daily win pays 30 coins + 50 XP (no level-up at 100 -> 150/200 XP).
         XCTAssertEqual(app.staticTexts["win-reward"].label, "+30 coins, +50 XP")
         XCTAssertTrue(app.buttons["share-daily-result"].exists)
-        capture("daily-win")
+        captureFullFrame("daily-win")
         app.buttons["Levels"].tap()
         ready(app.buttons["Play"])
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 105")
@@ -745,7 +745,7 @@ final class GameFlowUITests: XCTestCase {
         // Daily gift: day 1 pays 30 coins; a second claim the same day is refused.
         app.buttons["daily-gift"].tap()
         ready(app.buttons["claim-gift"])
-        capture("daily-gift")
+        captureFullFrame("daily-gift")
         app.buttons["claim-gift"].tap()
         XCTAssertTrue(app.staticTexts["gift-claimed"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
@@ -755,7 +755,7 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Done"])
         XCTAssertTrue(app.staticTexts["gift-claimed"].exists)
         XCTAssertFalse(app.buttons["claim-gift"].exists)
-        capture("daily-gift-claimed")
+        captureFullFrame("daily-gift-claimed")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
 
@@ -763,13 +763,13 @@ final class GameFlowUITests: XCTestCase {
         // pays coins, so the coin delta must be one of the tier-0 values.
         app.buttons["bonus-wheel"].tap()
         ready(app.buttons["spin-wheel"])
-        capture("bonus-wheel")
+        captureFullFrame("bonus-wheel")
         app.buttons["spin-wheel"].tap()
         XCTAssertTrue(app.staticTexts["wheel-result"].waitForExistence(timeout: 15))
         let resultLabel = app.staticTexts["wheel-result"].label
         let wonCoins = Int(resultLabel.split(separator: " ").first(where: { $0.hasPrefix("+") })?.dropFirst() ?? "") ?? -1
         XCTAssertTrue([20, 25, 30, 35, 40, 45, 50].contains(wonCoins), "wheel paid \(wonCoins)")
-        capture("wheel-result")
+        captureFullFrame("wheel-result")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins \(135 + wonCoins)")
@@ -801,7 +801,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["stat-daily-challenge-streak"].label, "1")
         reveal(app.staticTexts["stat-best-daily-challenge-streak"])
         XCTAssertEqual(app.staticTexts["stat-best-daily-challenge-streak"].label, "1")
-        capture("stats-daily")
+        captureFullFrame("stats-daily")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
     }
@@ -825,7 +825,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["collection-progress"].label
             .contains("pieces restored"))
         XCTAssertTrue(container("collection-piece-brass-knobs").exists)
-        capture("collection-screen")
+        captureFullFrame("collection-screen")
         captureFullFrame("collection-screen-fullframe")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
@@ -843,7 +843,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(note.waitForExistence(timeout: 5),
                       "level 74 first contact shows the duplicate-color note")
         XCTAssertTrue(note.label.contains("both must end full"))
-        capture("duplicate-color-note")
+        captureFullFrame("duplicate-color-note")
         captureFullFrame("duplicate-color-note-fullframe")
         app.buttons["duplicate-note-dismiss"].tap()
         XCTAssertFalse(app.staticTexts["duplicate-color-note"].exists)
@@ -916,7 +916,7 @@ final class GameFlowUITests: XCTestCase {
             XCTAssertLessThanOrEqual(door.frame.maxX, sideboard.frame.minX)
             XCTAssertGreaterThanOrEqual(door.frame.minX, 0)
         }
-        capture("cabinet-startup")
+        captureFullFrame("cabinet-startup")
     }
 
     func testCLLandscapeScreens() throws {
@@ -995,7 +995,7 @@ final class GameFlowUITests: XCTestCase {
                       "fast-animations-toggle missing")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
-        capture("home-cosmetics")
+        captureFullFrame("home-cosmetics")
 
         // Gift sheet: ONE ROW of all 7 day cells across the wide sheet.
         app.buttons["daily-gift"].tap()
@@ -1017,7 +1017,7 @@ final class GameFlowUITests: XCTestCase {
         }
         XCTAssertEqual(Set(giftFrames.map { $0.midX }).count, 7,
                        "gift cells must have 7 distinct x positions")
-        capture("gift-landscape")
+        captureFullFrame("gift-landscape")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
 
@@ -1036,7 +1036,7 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(spin.isHittable)
         XCTAssertGreaterThanOrEqual(spin.frame.minX, wheel.frame.maxX,
                                     "Spin button must sit to the right of the wheel")
-        capture("wheel-landscape")
+        captureFullFrame("wheel-landscape")
         app.buttons["Done"].tap()
         ready(app.buttons["Play"])
 
@@ -1044,7 +1044,7 @@ final class GameFlowUITests: XCTestCase {
         // Entered through the demoted Levels control (Claude #9).
         app.buttons["levels"].tap()
         ready(app.buttons["level-1"])
-        capture("level-select-landscape")
+        captureFullFrame("level-select-landscape")
         // Back/Coins overlap (Package C-L follow-up): the header row
         // used to render under the translucent nav bar, so the system
         // back button sat on top of the Coins pill. The row must sit
@@ -1113,7 +1113,7 @@ final class GameFlowUITests: XCTestCase {
                    "stat-best-daily-challenge-streak", "stat-chests-opened"] {
             XCTAssertTrue(app.staticTexts[id].exists, "\(id) missing from Stats")
         }
-        capture("stats-landscape")
+        captureFullFrame("stats-landscape")
         app.buttons["Done"].tap()
         ready(app.buttons["level-1"])
     }
@@ -1146,7 +1146,7 @@ final class GameFlowUITests: XCTestCase {
             for other in frames { XCTAssertFalse(other.intersects(button.frame)) }
             frames.append(button.frame)
         }
-        capture("level-50-layout")
+        captureFullFrame("level-50-layout")
     }
 
     /// Density decision (Dec 10): the ladder now runs to level 100,
@@ -1162,7 +1162,7 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
         app.buttons["levels"].tap()
         ready(app.buttons["level-2"])
-        capture("level-select-100")
+        captureFullFrame("level-select-100")
         // LazyVGrid virtualizes: level-100 does not exist until scrolled
         // near. Coordinate-drag the scroll view (app.swipeUp() is
         // unreliable in landscape, see dragListDown) until it appears.
@@ -1192,7 +1192,7 @@ final class GameFlowUITests: XCTestCase {
             for other in frames { XCTAssertFalse(other.intersects(button.frame)) }
             frames.append(button.frame)
         }
-        capture("dense-level-layout")
+        captureFullFrame("dense-level-layout")
         captureFullFrame("dense-level-fullframe")
     }
 
@@ -1217,7 +1217,7 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["level-50"].tap()
         ready(app.buttons["tube-0"])
         XCTAssertTrue(app.staticTexts["Level 50"].exists)
-        capture("symbols-mode-level-50")
+        captureFullFrame("symbols-mode-level-50")
         captureFullFrame("symbols-mode-level-50-fullframe")
         app.buttons["Back to levels"].tap()
         ready(app.buttons["level-2"])

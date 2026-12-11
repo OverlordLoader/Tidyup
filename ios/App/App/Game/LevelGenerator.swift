@@ -62,12 +62,18 @@ enum LevelGenerator {
     /// The color ids dealt as full tubes: every color once, plus one
     /// extra tube for each duplicated color (spread across the palette
     /// so twins are not neighbouring hues).
-    static func colorTubes(colors: Int, duplicates: Int) -> [Int] {
+    static func colorTubes(colors: Int, duplicates: Int,
+                           levelIndex: Int = 0) -> [Int] {
         precondition(colors <= ColorCatalog.names.count,
                      "No 11th hue: Palette/ColorCatalog wrap id % 10")
         var ids = Array(0..<colors)
+        // The duplicated hue rotates by level (step 3, coprime with
+        // 10): the old constant formula made Lemon the duplicate in
+        // every level 74-100, and collided with itself at
+        // duplicates >= 3. Step 3 also keeps multiple twins distinct
+        // and non-neighbouring.
         for d in 0..<duplicates {
-            ids.append((d * 5 + 2) % colors)
+            ids.append((2 + levelIndex * 3 + d * 3) % colors)
         }
         return ids
     }
@@ -91,16 +97,20 @@ enum LevelGenerator {
         while true {
             var rng = SeededRNG(seed: UInt64(index &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0x1234_5678)
             let (colors, duplicates, emptyTubes) = config(for: index)
-            if let deal = shuffled(colorIds: colorTubes(colors: colors, duplicates: duplicates),
+            if let deal = shuffled(colorIds: colorTubes(colors: colors, duplicates: duplicates,
+                                         levelIndex: index),
                                    emptyTubes: emptyTubes,
                                    targetMoves: 10 + index * 2, rng: &rng) {
                 if deal.par >= parFloor {
                     return LevelDef(index: index, tubes: deal.tubes, par: deal.par)
                 }
                 if best == nil || deal.par > best!.par { best = deal }
-                if salt >= 60, let best {
-                    return LevelDef(index: index, tubes: best.tubes, par: best.par)
-                }
+            }
+            // Bailout OUTSIDE the `if let`: if every salt past 60
+            // deals nil, the old code spun forever even with a best
+            // deal in hand (unbounded main-thread loop at level load).
+            if salt >= 60, let best {
+                return LevelDef(index: index, tubes: best.tubes, par: best.par)
             }
             salt &+= 1
         }
