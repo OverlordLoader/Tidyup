@@ -164,7 +164,15 @@ enum Haptics { static func tap() {}; static func complete() {} }
         // it applies and debits when the search lands, and a
         // no-plan verdict answers through the completion.
         engine.setBusy(false)
-        engine.undo() // back to the fresh board; cache now stale
+        engine.undo() // back to the fresh board
+        // Pour once so the plan cache is genuinely stale (undo
+        // alone returns to the cached board and applies warm).
+        guard let latchMove = magicPourSolution(engine.tubes)?.first else {
+            preconditionFailure("Level 0 must have a certified solution")
+        }
+        engine.tapTube(latchMove.from)
+        engine.tapTube(latchMove.to)
+        engine.setBusy(false)
         var latchCharges = 0
         var latchResult: Bool?
         engine.requestMagicPour(authorize: { latchCharges += 1; return true }) {
@@ -176,7 +184,8 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(latchResult == true && latchCharges == 1 && !engine.magicTapPending,
               "Latched Magic Pour applies and debits once on landing")
         engine.setBusy(false)
-        engine.undo()
+        engine.undo() // undo the latched pour
+        engine.undo() // undo the setup pour: fresh board again
         engine.flushDeadEndCheck() // warm cache for the fresh board
         var warmResult: Bool?
         engine.requestMagicPour(authorize: { latchCharges += 1; return true }) {
