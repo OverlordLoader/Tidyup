@@ -10,16 +10,55 @@ final class SoundManager {
         case click, pour, pop, complete, win, error
     }
 
-    var enabled: Bool = true
+    var enabled: Bool = true {
+        didSet {
+            if !enabled {
+                // Stop first, then retire — never free a player AVFoundation
+                // may still have a pending `finishedPlaying:` perform on.
+                let all = players
+                players.removeAll()
+                all.forEach { $0.stop(); retire($0) }
+            }
+        }
+    }
 
     private var players: [AVAudioPlayer] = []
+    /// Players removed from `players` are kept alive here for 1s before
+    /// release. AVFoundation may still have a pending `finishedPlaying:`
+    /// perform queued on a finished player, and freeing it immediately
+    /// crashes on the freed player — the same crash Molten Merge fixed in
+    /// commit 23805e7. Retired players are released via a 1s asyncAfter,
+    /// never freed immediately.
+    private var retiring: [AVAudioPlayer] = []
     private let maxPlayers = 6
     private let sampleRate: Double = 44100
 
-    private init() {}
+    private func retire(_ player: AVAudioPlayer) {
+        retiring.append(player)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.retiring.removeAll { $0 === player }
+        }
+    }
+
+    private init() {
+        // Respect the silent switch and other audio instead of interrupting it.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    }
 
     func play(_ effect: Effect) {
         guard enabled else { return }
+        // Retire finished players instead of freeing them: a pending
+        // `finishedPlaying:` perform may still reference them.
+        let finished = players.filter { !$0.isPlaying }
+        players.removeAll { !$0.isPlaying }
+        finished.forEach(retire)
+        // Ignore excess taps instead of cutting an ongoing completion sound.
+        if players.count >= maxPlayers {
+            guard effect == .win else { return }
+            let oldest = players.removeFirst()
+            oldest.stop()
+            retire(oldest)
+        }
         let data: Data
         switch effect {
         case .click:
@@ -42,10 +81,6 @@ final class SoundManager {
         player.prepareToPlay()
         player.play()
         players.append(player)
-        players = players.filter { $0.isPlaying }
-        if players.count > maxPlayers {
-            players.removeFirst(players.count - maxPlayers)
-        }
     }
 
     // MARK: - Synthesis

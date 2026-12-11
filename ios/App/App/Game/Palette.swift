@@ -49,18 +49,30 @@ struct GameColor: Identifiable, Equatable, Hashable {
 }
 
 enum Palette {
-    static let all: [GameColor] = [
-        GameColor(id: 0, name: "Cherry", hex: 0xFF3B5C),
-        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00),
-        GameColor(id: 2, name: "Lemon", hex: 0xFFD60A),
-        GameColor(id: 3, name: "Lime", hex: 0x7ED957),
-        GameColor(id: 4, name: "Mint", hex: 0x00C2A8),
-        GameColor(id: 5, name: "Sky", hex: 0x3AB6FF),
-        GameColor(id: 6, name: "Blueberry", hex: 0x5B5FE9),
-        GameColor(id: 7, name: "Grape", hex: 0xA259FF),
-        GameColor(id: 8, name: "Bubblegum", hex: 0xFF5FD2),
-        GameColor(id: 9, name: "Lagoon", hex: 0x00B4D8),
-    ]
+    /// Names come from ColorCatalog (Models.swift) — the single source of
+    /// truth shared with the engine and the tests. Hexes live here.
+    ///
+    /// Reconciled 10-color table (ChatGPT liquid direction, Dec 9):
+    /// the 8 named hues map onto the 8 closest ids, and the two ids no
+    /// ladder level uses (8 Bubblegum, 9 Lagoon — levels top out at 8
+    /// colors) get two further distinguishable hues. Bubblegum is a
+    /// vivid magenta (#E0218A, hue ~322) — apart from Rose (345, lighter)
+    /// and Amethyst (272); Lagoon is a deep teal (#007A8C, lightness
+    /// ~27%) — apart from Jade (172, mid) and Sky (200, light) by hue
+    /// and lightness both. The startup shelf pairs each new hue with its
+    /// nearest neighbor (Cherry/Bubblegum, Mint/Lagoon) so the screenshot
+    /// proves them apart; level 50 shows ids 0-7.
+    static let all: [GameColor] = {
+        let hexes: [UInt32] = [
+            0xEF527D, 0xF39A32, 0xF5D547, 0x7BC64D, 0x19B9A6,
+            0x49B6ED, 0x6269DC, 0xA368E4, 0xE0218A, 0x007A8C,
+        ]
+        precondition(ColorCatalog.names.count == hexes.count,
+                     "ColorCatalog names and Palette hexes must match")
+        return zip(ColorCatalog.names, hexes).enumerated().map { index, pair in
+            GameColor(id: index, name: pair.0, hex: pair.1)
+        }
+    }()
 
     static func color(id: Int) -> GameColor {
         all[id % all.count]

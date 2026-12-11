@@ -7,6 +7,7 @@ import GoogleMobileAds
 /// Every ad path checks `StoreManager.shared.removeAds` first — buying
 /// "Remove Ads" disables ALL ads immediately. Ads fail gracefully offline:
 /// nothing blocks gameplay, and loads retry in the background.
+@MainActor
 final class AdsManager: NSObject, ObservableObject {
     static let shared = AdsManager()
 
@@ -29,6 +30,7 @@ final class AdsManager: NSObject, ObservableObject {
     private var pendingRewardCompletion: ((Bool) -> Void)?
     private var pendingInterstitialCompletion: (() -> Void)?
     private var rewardEarned = false
+    private var configured = false
 
     private enum Keys {
         static let totalWins = "tidyup.ads.totalWins"
@@ -39,6 +41,12 @@ final class AdsManager: NSObject, ObservableObject {
 
     /// Call once at app launch.
     func configure() {
+        guard !configured else { return }
+        // An unconfigured release should stay offline instead of repeatedly
+        // requesting ads with placeholder account identifiers.
+        guard !Self.rewardedAdUnitID.contains("XXXX"),
+              !Self.interstitialAdUnitID.contains("XXXX") else { return }
+        configured = true
         MobileAds.shared.start(completionHandler: nil)
         loadRewarded()
         loadInterstitial()
@@ -47,7 +55,7 @@ final class AdsManager: NSObject, ObservableObject {
     // MARK: - Rewarded
 
     private func loadRewarded() {
-        guard !StoreManager.shared.removeAds else { return }
+        guard configured, !StoreManager.shared.removeAds else { return }
         RewardedAd.load(with: Self.rewardedAdUnitID, request: Request()) { [weak self] ad, _ in
             guard let self else { return }
             DispatchQueue.main.async {
@@ -70,6 +78,10 @@ final class AdsManager: NSObject, ObservableObject {
     /// long enough to earn the reward. `completion(false)` on any failure
     /// (offline, no fill, dismissed early) — the caller just skips the reward.
     func showRewarded(completion: @escaping (Bool) -> Void) {
+        guard pendingRewardCompletion == nil, pendingInterstitialCompletion == nil else {
+            completion(false)
+            return
+        }
         guard !StoreManager.shared.removeAds,
               let ad = rewardedAd,
               let vc = topViewController() else {
@@ -79,6 +91,7 @@ final class AdsManager: NSObject, ObservableObject {
         }
         rewardEarned = false
         pendingRewardCompletion = completion
+        rewardedAd = nil // Consume the loaded object before presenting it.
         rewardedReady = false
         ad.present(from: vc) { [weak self] in
             self?.rewardEarned = true
@@ -88,7 +101,7 @@ final class AdsManager: NSObject, ObservableObject {
     // MARK: - Interstitial
 
     private func loadInterstitial() {
-        guard !StoreManager.shared.removeAds else { return }
+        guard configured, !StoreManager.shared.removeAds else { return }
         InterstitialAd.load(with: Self.interstitialAdUnitID, request: Request()) { [weak self] ad, _ in
             guard let self else { return }
             DispatchQueue.main.async {
@@ -119,18 +132,22 @@ final class AdsManager: NSObject, ObservableObject {
     /// (immediately when no ad shows). Present it at a transition point
     /// (e.g. tapping Next/Levels on the win overlay), never mid-level.
     func showInterstitialIfDue(completion: @escaping () -> Void) {
+        guard pendingRewardCompletion == nil, pendingInterstitialCompletion == nil else {
+            completion()
+            return
+        }
         let d = UserDefaults.standard
         let total = d.integer(forKey: Keys.totalWins)
         let since = d.integer(forKey: Keys.winsSinceAd)
         guard !StoreManager.shared.removeAds,
-              total >= 3, since >= 3,
+              total > 3, since >= 3,
               let ad = interstitialAd,
               let vc = topViewController() else {
             completion()
             return
         }
-        d.set(0, forKey: Keys.winsSinceAd)
         pendingInterstitialCompletion = completion
+        interstitialAd = nil
         interstitialReady = false
         ad.present(from: vc)
     }
@@ -163,6 +180,7 @@ extension AdsManager: FullScreenContentDelegate {
             completion?(earned)
             loadRewarded()
         } else if ad as? InterstitialAd != nil {
+            UserDefaults.standard.set(0, forKey: Keys.winsSinceAd)
             interstitialAd = nil
             let completion = pendingInterstitialCompletion
             pendingInterstitialCompletion = nil

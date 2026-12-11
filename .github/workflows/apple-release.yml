@@ -1,7 +1,7 @@
 name: Apple App Store release
 on:
   pull_request:
-    paths: [".github/workflows/apple-release.yml", "scripts/apple-release*.py"]
+    paths: [".github/workflows/apple-release.yml", "scripts/*.py", "ios/**"]
   workflow_dispatch:
     inputs:
       build_number:
@@ -28,6 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/apple-release-test.py
+      - run: python3 scripts/test-release-config.py
   signed-release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: release-safety
@@ -38,6 +39,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Verify production ad configuration before signing
+        run: python3 scripts/check-release-config.py
       - name: Sign, validate and optionally upload
         run: python3 scripts/apple-release.py
         env:

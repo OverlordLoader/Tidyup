@@ -8,9 +8,12 @@ A colorful hybrid-casual **color-sort puzzle** game for iOS. Sort mixed liquids 
 
 ## Monetization setup (for Henry)
 
-The code is complete. These dashboard steps can't be done from code:
+The existing purchase flow has bounded native verification. Live dashboard
+configuration, sandbox purchases, consent and signing remain release gates.
+Inspect existing dashboard records before creating anything; their current
+state has not been verified by this source review.
 
-**App Store Connect — in-app purchases** (create exactly these product IDs):
+**App Store Connect — in-app purchases** (verify these exact product IDs):
 
 | Product ID | Type | Price | What it does |
 |---|---|---|---|
@@ -27,13 +30,19 @@ Steps: App Store Connect → your app → Monetization → In-App Purchases → 
 4. In `Info.plist`, replace the `GADApplicationIdentifier` test value with your real AdMob app ID.
 5. Verify banking/identity in your AdMob account — Google pays monthly once you cross $100.
 
-**How it behaves:** debug builds show Google's test ads automatically. Release builds show real ads only after Henry completes the steps above (until then the placeholder IDs simply fail to load — gameplay is unaffected). Buying Remove Ads disables every ad instantly. Interstitials show at most every 3rd level win, never during a new player's first 3 wins, never mid-level.
+**How it behaves:** debug builds use Google's test ad units, except the isolated
+UI-test launch which disables ad configuration. Unconfigured release IDs stop
+ad loading and fail the production pre-signing check. Gameplay remains available.
+Remove Ads disables every ad, and owners can rewind directly. Interstitials
+show at most every third level win, never during a new player's first three wins,
+never mid-level. Live Google callbacks still require separate validation.
 
 **Privacy:** `PrivacyInfo.xcprivacy` now declares Device ID collected for third-party advertising (no tracking — no IDFA is used). Validate the combined SDK/app privacy report and actual data use before completing App Store privacy answers.
 
 ## Play it
 
-Open `ios/App/App.xcodeproj` in Xcode 26+, pick the **App** scheme, run on a device or simulator (iPhone, portrait).
+Open `ios/App/App.xcodeproj` in Xcode, pick the **App** scheme, and run on a
+device or simulator (iPhone, portrait). Native CI currently uses Xcode 16.4.
 
 ## Official app icon
 
@@ -77,15 +86,23 @@ scripts/
 
 `.github/workflows/apple-release.yml` mirrors the other OverlordLoader apps:
 
-- **PR:** `release-safety` job runs `scripts/apple-release-test.py` on ubuntu.
-- **Manual dispatch** (`workflow_dispatch`, `main` branch only): `signed-release` builds the signed IPA on `macos-latest` via the `app-store-release` environment and optionally uploads to App Store Connect (validation only — never submits for review).
+- **PR:** `release-safety` runs seven release-helper tests and four ad-config
+  validator tests on Ubuntu. The separate iOS workflow compiles the production
+  Swift rules, builds the actual app, and drives XCTest UI journeys.
+- **Manual dispatch** (`workflow_dispatch`, `main` branch only): `signed-release`
+  uses `app-store-release-tidyup`. The production advertising configuration must
+  pass before signing credentials are accessed. Upload defaults off; this does
+  not submit the app for review.
 
 Two deliberate adaptations vs. the sibling apps:
 
 1. `scripts/apple-release.py` `ALLOWED` gains `app.tidyup.game` (one-line allowlist addition — needs Henry's review like any signing change).
 2. No Node/Capacitor steps — this is a pure native app, so the workflow goes straight from checkout to `apple-release.py`.
 
-**Before the first release dispatch, Henry must:** create an App Store provisioning profile for `app.tidyup.game` (team 5U37FQG3VS) in the Apple Developer portal and add its base64 to the `app-store-release` environment secrets (`APPLE_PROFILE_BASE64`, alongside the existing P12 / App Store Connect key secrets).
+The `app-store-release-tidyup` environment already contains the four required
+secret names. Their presence does not establish certificate/profile validity.
+Verify the existing profile matches `app.tidyup.game` and team `5U37FQG3VS`
+before an authorized signing run; do not replace existing credentials blindly.
 
 ## Game design notes
 
@@ -109,11 +126,33 @@ Two deliberate adaptations vs. the sibling apps:
 
 ## Apple review posture
 
-No sign-in, no external billing or web links, fully playable offline, an ad SDK whose collection and consent behavior require final archive/network review, every on-screen button works. Portrait iPhone only.
+No sign-in, no external billing or web links, offline puzzle play, and an ad SDK
+whose collection and consent behavior require final archive/network review.
+Portrait iPhone only. Bounded simulator tests do not certify every device,
+StoreKit transport, live ads, or App Store readiness.
 
 
-## Current launch-review status (September 30, 2026)
+## Current launch-review status (December 8, 2026)
 
 The source and manual release workflow are now versioned in this repository. Earlier instructions to create the repository or manually upload a workflow from Muse's separate workspace are superseded. Signing stays manual, upload defaults to off, and no App Store submission has occurred.
 
-Privacy declarations must be reconciled with the signed archive and actual SDK/server behavior. The absence of an ATT prompt does not prove the absence of tracking or collection. Do not copy a Device-ID-only declaration into App Store Connect as a complete audit. App-scoped UserDefaults access is declared using CA92.1. Native build, device, purchase and legal acceptance remain open.
+Final native run [48046442429](https://github.com/OverlordLoader/Tidyup/actions/runs/48046442429)
+at `f5eacbc` passed all 50 generated boards and both actual XCTest journeys:
+Magic Pour, Undo, relaunch recovery, win, Next, Levels, final-level touch targets
+and the installed icon, plus Settings lookup feedback, alert dismissal and
+return. The 2 UI tests passed with 0 failures in 113.020 seconds. This is an
+unsigned iPhone 16 Pro simulator build on Xcode 16.4. All nine final PNGs were
+opened: the previously low-contrast Levels title and Settings title are now
+white and readable. Current scope is recorded in `.ai/CURRENT_TASK.md`.
+
+The broader product direction is unresolved. Muse's October 1 potion-cabinet
+mockup was a proposal, not a documented Henry approval. Its richer characters,
+recipes and collection/economy screens are not implemented or claimed complete.
+The approved app icon and existing 50-level puzzle are preserved.
+
+Privacy declarations must be reconciled with the signed archive and actual
+SDK/server behavior. The absence of an ATT prompt does not prove the absence of
+tracking or collection. Do not copy a Device-ID-only declaration into App Store
+Connect as a complete audit. App-scoped UserDefaults access is declared using
+CA92.1. Physical-device, provider purchase/ads, signing and legal acceptance
+remain open. Production AdMob placeholders deliberately fail the release gate.

@@ -22,11 +22,26 @@ SWIFT_SOURCES = [
     "Game/AdsManager.swift",
     "Game/StoreManager.swift",
     "Game/Views/ContentView.swift",
+    "Game/Views/CabinetHomeView.swift",
     "Game/Views/LevelSelectView.swift",
     "Game/Views/GameView.swift",
+    "Game/Views/SidePanelView.swift",
     "Game/Views/BoardScene.swift",
-    "Game/Views/TubeNode.swift",
+    "Game/Views/BottleNode.swift",
+    "Game/Views/PourAnimator.swift",
+    "Game/Views/CompletionEffect.swift",
+    "Game/CabinetTheme.swift",
+    "Game/AccessibilityPalette.swift",
     "Game/Views/SettingsView.swift",
+    "Game/MetaStore.swift",
+    "Game/DailyStore.swift",
+    "Game/Views/CurrencyHUD.swift",
+    "Game/Views/StatsView.swift",
+    "Game/Views/DailyViews.swift",
+    "Game/Boosters.swift",
+    "Game/Views/BoosterShopView.swift",
+    "Game/CabinetRestoration.swift",
+    "Game/Views/CollectionView.swift",
 ]
 RESOURCE_FILES = [
     ("Assets.xcassets", "wrapper.assetcatalog"),
@@ -52,7 +67,7 @@ _counter = [0]
 def nid(name):
     if name not in _ids:
         _counter[0] += 1
-        _ids[name] = "%024X" % _counter[0]
+        _ids[name] = f"{_counter[0]:024X}"
     return _ids[name]
 
 def main():
@@ -238,6 +253,7 @@ def main():
         "TARGETED_DEVICE_FAMILY": "1",
     }
     tgt_debug = dict(tgt_common)
+    tgt_debug["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = "DEBUG"
     tgt_release = dict(tgt_common); tgt_release["SWIFT_OPTIMIZATION_LEVEL"] = '"-O"'
     d2 = xcconfig("target:Debug", tgt_debug)
     r2 = xcconfig("target:Release", tgt_release)

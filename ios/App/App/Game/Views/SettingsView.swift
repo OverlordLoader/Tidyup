@@ -4,6 +4,7 @@ import SwiftUI
 /// Every row does something real — no dead UI (Apple review rule).
 struct SettingsView: View {
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var display = DisplaySettings.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -19,6 +20,39 @@ struct SettingsView: View {
                     }
                     Section {
                         restoreRow
+                        if !store.productsLoading {
+                            Button("Retry loading store") {
+                                if StoreManager.purchasesEnabled {
+                                    Task { await store.requestProducts() }
+                                } else {
+                                    // Honest feedback, not a silent
+                                    // no-op (r2 review D2).
+                                    store.lastError = "Purchases are turned off in this build, so there is no store to load. Boosters are earned by playing."
+                                }
+                            }
+                        }
+                    }
+                    // Display LAST, not first: the store rows must stay at
+                    // the top of the short landscape sheet, or the List
+                    // virtualizes "Retry loading store" below the fold and
+                    // the journey test's ready() times out (run
+                    // 48316784640). The Display rows are revealed by
+                    // scrolling (the C-L test uses reveal()).
+                    Section {
+                        Picker("Color Assistance", selection: $display.colorAssistance) {
+                            ForEach(ColorAssistanceMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("color-assistance-picker")
+                        Toggle("Fast animations", isOn: $display.fastAnimations)
+                            .accessibilityIdentifier("fast-animations-toggle")
+                    } header: {
+                        Text("Display").foregroundColor(.white.opacity(0.6))
+                    } footer: {
+                        Text("Standard shows glossy liquid. Symbols adds small shapes on the liquid for colorblind play. Contrast outlines each color. Fast animations shortens pours.")
+                            .foregroundColor(.white.opacity(0.6))
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -89,12 +123,13 @@ struct SettingsView: View {
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
                 } else {
-                    ProgressView().scaleEffect(0.8)
+                    if store.productsLoading { ProgressView().scaleEffect(0.8) }
+                    else { Text("Off in this build").font(.caption).foregroundColor(.secondary) }
                 }
             }
             .padding(.vertical, 4)
         }
-        .disabled(store.removeAds)
+        .disabled(!StoreManager.purchasesEnabled || store.removeAds || store.removeAdsProduct == nil || store.purchaseInProgress)
     }
 
     private var boosterRow: some View {
@@ -121,11 +156,13 @@ struct SettingsView: View {
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
                 } else {
-                    ProgressView().scaleEffect(0.8)
+                    if store.productsLoading { ProgressView().scaleEffect(0.8) }
+                    else { Text("Off in this build").font(.caption).foregroundColor(.secondary) }
                 }
             }
             .padding(.vertical, 4)
         }
+        .disabled(!StoreManager.purchasesEnabled || store.magicPourPackProduct == nil || store.purchaseInProgress)
     }
 
     private var restoreRow: some View {
@@ -149,5 +186,8 @@ struct SettingsView: View {
             }
             .padding(.vertical, 4)
         }
+        // Kill switch covers Restore too (r2 review D1): the row
+        // was tappable and silently did nothing.
+        .disabled(!StoreManager.purchasesEnabled || store.purchaseInProgress)
     }
 }

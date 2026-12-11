@@ -16,77 +16,131 @@
 		000000000000000000000009 /* Game/AdsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/AdsManager.swift; sourceTree = "<group>"; };
 		00000000000000000000000A /* Game/StoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/StoreManager.swift; sourceTree = "<group>"; };
 		00000000000000000000000B /* Game/Views/ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/ContentView.swift; sourceTree = "<group>"; };
-		00000000000000000000000C /* Game/Views/LevelSelectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/LevelSelectView.swift; sourceTree = "<group>"; };
-		00000000000000000000000D /* Game/Views/GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/GameView.swift; sourceTree = "<group>"; };
-		00000000000000000000000E /* Game/Views/BoardScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/BoardScene.swift; sourceTree = "<group>"; };
-		00000000000000000000000F /* Game/Views/TubeNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/TubeNode.swift; sourceTree = "<group>"; };
-		000000000000000000000010 /* Game/Views/SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/SettingsView.swift; sourceTree = "<group>"; };
-		000000000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = wrapper.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		000000000000000000000012 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		000000000000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		000000000000000000000014 /* SpriteKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SpriteKit.framework; path = System/Library/Frameworks/SpriteKit.framework; sourceTree = SDKROOT; };
-		000000000000000000000015 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
-		000000000000000000000016 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
-		000000000000000000000017 /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		000000000000000000000018 /* TidyUpApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000001 /* TidyUpApp.swift */; };
-		000000000000000000000019 /* Game/Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000002 /* Game/Palette.swift */; };
-		00000000000000000000001A /* Game/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000003 /* Game/Models.swift */; };
-		00000000000000000000001B /* Game/LevelGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000004 /* Game/LevelGenerator.swift */; };
-		00000000000000000000001C /* Game/GameEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000005 /* Game/GameEngine.swift */; };
-		00000000000000000000001D /* Game/SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000006 /* Game/SoundManager.swift */; };
-		00000000000000000000001E /* Game/Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000007 /* Game/Haptics.swift */; };
-		00000000000000000000001F /* Game/ProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000008 /* Game/ProgressStore.swift */; };
-		000000000000000000000020 /* Game/AdsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000009 /* Game/AdsManager.swift */; };
-		000000000000000000000021 /* Game/StoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000A /* Game/StoreManager.swift */; };
-		000000000000000000000022 /* Game/Views/ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000B /* Game/Views/ContentView.swift */; };
-		000000000000000000000023 /* Game/Views/LevelSelectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000C /* Game/Views/LevelSelectView.swift */; };
-		000000000000000000000024 /* Game/Views/GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000D /* Game/Views/GameView.swift */; };
-		000000000000000000000025 /* Game/Views/BoardScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000E /* Game/Views/BoardScene.swift */; };
-		000000000000000000000026 /* Game/Views/TubeNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000F /* Game/Views/TubeNode.swift */; };
-		000000000000000000000027 /* Game/Views/SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000010 /* Game/Views/SettingsView.swift */; };
-		000000000000000000000028 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000011 /* Assets.xcassets */; };
-		000000000000000000000029 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000012 /* PrivacyInfo.xcprivacy */; };
-		00000000000000000000002A /* SpriteKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000014 /* SpriteKit.framework */; };
-		00000000000000000000002B /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* AVFoundation.framework */; };
-		00000000000000000000002C /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000016 /* StoreKit.framework */; };
-		00000000000000000000002D /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads"; requirement = {kind = upToNextMajorVersion; minimumVersion = 12.0.0; }; };
-		00000000000000000000002E /* GoogleMobileAds */ = {isa = XCSwiftPackageProductDependency; package = 00000000000000000000002D /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */; productName = GoogleMobileAds; };
-		00000000000000000000002F /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
-			000000000000000000000018 /* TidyUpApp.swift in Sources */,
-			000000000000000000000019 /* Game/Palette.swift in Sources */,
-			00000000000000000000001A /* Game/Models.swift in Sources */,
-			00000000000000000000001B /* Game/LevelGenerator.swift in Sources */,
-			00000000000000000000001C /* Game/GameEngine.swift in Sources */,
-			00000000000000000000001D /* Game/SoundManager.swift in Sources */,
-			00000000000000000000001E /* Game/Haptics.swift in Sources */,
-			00000000000000000000001F /* Game/ProgressStore.swift in Sources */,
-			000000000000000000000020 /* Game/AdsManager.swift in Sources */,
-			000000000000000000000021 /* Game/StoreManager.swift in Sources */,
-			000000000000000000000022 /* Game/Views/ContentView.swift in Sources */,
-			000000000000000000000023 /* Game/Views/LevelSelectView.swift in Sources */,
-			000000000000000000000024 /* Game/Views/GameView.swift in Sources */,
-			000000000000000000000025 /* Game/Views/BoardScene.swift in Sources */,
-			000000000000000000000026 /* Game/Views/TubeNode.swift in Sources */,
-			000000000000000000000027 /* Game/Views/SettingsView.swift in Sources */,
+		00000000000000000000000C /* Game/Views/CabinetHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/CabinetHomeView.swift; sourceTree = "<group>"; };
+		00000000000000000000000D /* Game/Views/LevelSelectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/LevelSelectView.swift; sourceTree = "<group>"; };
+		00000000000000000000000E /* Game/Views/GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/GameView.swift; sourceTree = "<group>"; };
+		00000000000000000000000F /* Game/Views/SidePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/SidePanelView.swift; sourceTree = "<group>"; };
+		000000000000000000000010 /* Game/Views/BoardScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/BoardScene.swift; sourceTree = "<group>"; };
+		000000000000000000000011 /* Game/Views/BottleNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/BottleNode.swift; sourceTree = "<group>"; };
+		000000000000000000000012 /* Game/Views/PourAnimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/PourAnimator.swift; sourceTree = "<group>"; };
+		000000000000000000000013 /* Game/Views/CompletionEffect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/CompletionEffect.swift; sourceTree = "<group>"; };
+		000000000000000000000014 /* Game/CabinetTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/CabinetTheme.swift; sourceTree = "<group>"; };
+		000000000000000000000015 /* Game/AccessibilityPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/AccessibilityPalette.swift; sourceTree = "<group>"; };
+		000000000000000000000016 /* Game/Views/SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/SettingsView.swift; sourceTree = "<group>"; };
+		000000000000000000000017 /* Game/MetaStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/MetaStore.swift; sourceTree = "<group>"; };
+		000000000000000000000018 /* Game/DailyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/DailyStore.swift; sourceTree = "<group>"; };
+		000000000000000000000019 /* Game/Views/CurrencyHUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/CurrencyHUD.swift; sourceTree = "<group>"; };
+		00000000000000000000001A /* Game/Views/StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/StatsView.swift; sourceTree = "<group>"; };
+		00000000000000000000001B /* Game/Views/DailyViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/DailyViews.swift; sourceTree = "<group>"; };
+		00000000000000000000001C /* Game/Boosters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Boosters.swift; sourceTree = "<group>"; };
+		00000000000000000000001D /* Game/Views/BoosterShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/BoosterShopView.swift; sourceTree = "<group>"; };
+		00000000000000000000001E /* Game/CabinetRestoration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/CabinetRestoration.swift; sourceTree = "<group>"; };
+		00000000000000000000001F /* Game/Views/CollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game/Views/CollectionView.swift; sourceTree = "<group>"; };
+		000000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = wrapper.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000021 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		000000000000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000023 /* SpriteKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SpriteKit.framework; path = System/Library/Frameworks/SpriteKit.framework; sourceTree = SDKROOT; };
+		000000000000000000000024 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		000000000000000000000025 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
+		000000000000000000000026 /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000027 /* TidyUpApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000001 /* TidyUpApp.swift */; };
+		000000000000000000000028 /* Game/Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000002 /* Game/Palette.swift */; };
+		000000000000000000000029 /* Game/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000003 /* Game/Models.swift */; };
+		00000000000000000000002A /* Game/LevelGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000004 /* Game/LevelGenerator.swift */; };
+		00000000000000000000002B /* Game/GameEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000005 /* Game/GameEngine.swift */; };
+		00000000000000000000002C /* Game/SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000006 /* Game/SoundManager.swift */; };
+		00000000000000000000002D /* Game/Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000007 /* Game/Haptics.swift */; };
+		00000000000000000000002E /* Game/ProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000008 /* Game/ProgressStore.swift */; };
+		00000000000000000000002F /* Game/AdsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000009 /* Game/AdsManager.swift */; };
+		000000000000000000000030 /* Game/StoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000A /* Game/StoreManager.swift */; };
+		000000000000000000000031 /* Game/Views/ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000B /* Game/Views/ContentView.swift */; };
+		000000000000000000000032 /* Game/Views/CabinetHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000C /* Game/Views/CabinetHomeView.swift */; };
+		000000000000000000000033 /* Game/Views/LevelSelectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000D /* Game/Views/LevelSelectView.swift */; };
+		000000000000000000000034 /* Game/Views/GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000E /* Game/Views/GameView.swift */; };
+		000000000000000000000035 /* Game/Views/SidePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000F /* Game/Views/SidePanelView.swift */; };
+		000000000000000000000036 /* Game/Views/BoardScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000010 /* Game/Views/BoardScene.swift */; };
+		000000000000000000000037 /* Game/Views/BottleNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000011 /* Game/Views/BottleNode.swift */; };
+		000000000000000000000038 /* Game/Views/PourAnimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000012 /* Game/Views/PourAnimator.swift */; };
+		000000000000000000000039 /* Game/Views/CompletionEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000013 /* Game/Views/CompletionEffect.swift */; };
+		00000000000000000000003A /* Game/CabinetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000014 /* Game/CabinetTheme.swift */; };
+		00000000000000000000003B /* Game/AccessibilityPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* Game/AccessibilityPalette.swift */; };
+		00000000000000000000003C /* Game/Views/SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000016 /* Game/Views/SettingsView.swift */; };
+		00000000000000000000003D /* Game/MetaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000017 /* Game/MetaStore.swift */; };
+		00000000000000000000003E /* Game/DailyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000018 /* Game/DailyStore.swift */; };
+		00000000000000000000003F /* Game/Views/CurrencyHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000019 /* Game/Views/CurrencyHUD.swift */; };
+		000000000000000000000040 /* Game/Views/StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001A /* Game/Views/StatsView.swift */; };
+		000000000000000000000041 /* Game/Views/DailyViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001B /* Game/Views/DailyViews.swift */; };
+		000000000000000000000042 /* Game/Boosters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001C /* Game/Boosters.swift */; };
+		000000000000000000000043 /* Game/Views/BoosterShopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001D /* Game/Views/BoosterShopView.swift */; };
+		000000000000000000000044 /* Game/CabinetRestoration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001E /* Game/CabinetRestoration.swift */; };
+		000000000000000000000045 /* Game/Views/CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001F /* Game/Views/CollectionView.swift */; };
+		000000000000000000000046 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000020 /* Assets.xcassets */; };
+		000000000000000000000047 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021 /* PrivacyInfo.xcprivacy */; };
+		000000000000000000000048 /* SpriteKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* SpriteKit.framework */; };
+		000000000000000000000049 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000024 /* AVFoundation.framework */; };
+		00000000000000000000004A /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* StoreKit.framework */; };
+		00000000000000000000004B /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads"; requirement = {kind = upToNextMajorVersion; minimumVersion = 12.0.0; }; };
+		00000000000000000000004C /* GoogleMobileAds */ = {isa = XCSwiftPackageProductDependency; package = 00000000000000000000004B /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */; productName = GoogleMobileAds; };
+		00000000000000000000004D /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+			000000000000000000000027 /* TidyUpApp.swift in Sources */,
+			000000000000000000000028 /* Game/Palette.swift in Sources */,
+			000000000000000000000029 /* Game/Models.swift in Sources */,
+			00000000000000000000002A /* Game/LevelGenerator.swift in Sources */,
+			00000000000000000000002B /* Game/GameEngine.swift in Sources */,
+			00000000000000000000002C /* Game/SoundManager.swift in Sources */,
+			00000000000000000000002D /* Game/Haptics.swift in Sources */,
+			00000000000000000000002E /* Game/ProgressStore.swift in Sources */,
+			00000000000000000000002F /* Game/AdsManager.swift in Sources */,
+			000000000000000000000030 /* Game/StoreManager.swift in Sources */,
+			000000000000000000000031 /* Game/Views/ContentView.swift in Sources */,
+			000000000000000000000032 /* Game/Views/CabinetHomeView.swift in Sources */,
+			000000000000000000000033 /* Game/Views/LevelSelectView.swift in Sources */,
+			000000000000000000000034 /* Game/Views/GameView.swift in Sources */,
+			000000000000000000000035 /* Game/Views/SidePanelView.swift in Sources */,
+			000000000000000000000036 /* Game/Views/BoardScene.swift in Sources */,
+			000000000000000000000037 /* Game/Views/BottleNode.swift in Sources */,
+			000000000000000000000038 /* Game/Views/PourAnimator.swift in Sources */,
+			000000000000000000000039 /* Game/Views/CompletionEffect.swift in Sources */,
+			00000000000000000000003A /* Game/CabinetTheme.swift in Sources */,
+			00000000000000000000003B /* Game/AccessibilityPalette.swift in Sources */,
+			00000000000000000000003C /* Game/Views/SettingsView.swift in Sources */,
+			00000000000000000000003D /* Game/MetaStore.swift in Sources */,
+			00000000000000000000003E /* Game/DailyStore.swift in Sources */,
+			00000000000000000000003F /* Game/Views/CurrencyHUD.swift in Sources */,
+			000000000000000000000040 /* Game/Views/StatsView.swift in Sources */,
+			000000000000000000000041 /* Game/Views/DailyViews.swift in Sources */,
+			000000000000000000000042 /* Game/Boosters.swift in Sources */,
+			000000000000000000000043 /* Game/Views/BoosterShopView.swift in Sources */,
+			000000000000000000000044 /* Game/CabinetRestoration.swift in Sources */,
+			000000000000000000000045 /* Game/Views/CollectionView.swift in Sources */,
 		); runOnlyForDeploymentPostprocessing = 0; };
-		000000000000000000000030 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
-			00000000000000000000002A /* SpriteKit.framework in Frameworks */,
-			00000000000000000000002B /* AVFoundation.framework in Frameworks */,
-			00000000000000000000002C /* StoreKit.framework in Frameworks */,
+		00000000000000000000004E /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
+			000000000000000000000048 /* SpriteKit.framework in Frameworks */,
+			000000000000000000000049 /* AVFoundation.framework in Frameworks */,
+			00000000000000000000004A /* StoreKit.framework in Frameworks */,
 		); runOnlyForDeploymentPostprocessing = 0; };
-		000000000000000000000031 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
-			000000000000000000000028 /* Assets.xcassets in Resources */,
-			000000000000000000000029 /* PrivacyInfo.xcprivacy in Resources */,
+		00000000000000000000004F /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
+			000000000000000000000046 /* Assets.xcassets in Resources */,
+			000000000000000000000047 /* PrivacyInfo.xcprivacy in Resources */,
 		); runOnlyForDeploymentPostprocessing = 0; };
-		000000000000000000000032 /* Views */ = {isa = PBXGroup; children = (
+		000000000000000000000050 /* Views */ = {isa = PBXGroup; children = (
 			00000000000000000000000B,
 			00000000000000000000000C,
 			00000000000000000000000D,
 			00000000000000000000000E,
 			00000000000000000000000F,
 			000000000000000000000010,
+			000000000000000000000011,
+			000000000000000000000012,
+			000000000000000000000013,
+			000000000000000000000016,
+			000000000000000000000019,
+			00000000000000000000001A,
+			00000000000000000000001B,
+			00000000000000000000001D,
+			00000000000000000000001F,
 		); sourceTree = "<group>"; };
-		000000000000000000000033 /* Game */ = {isa = PBXGroup; children = (
+		000000000000000000000051 /* Game */ = {isa = PBXGroup; children = (
 			000000000000000000000002,
 			000000000000000000000003,
 			000000000000000000000004,
@@ -96,51 +150,57 @@
 			000000000000000000000008,
 			000000000000000000000009,
 			00000000000000000000000A,
-			000000000000000000000032,
-		); sourceTree = "<group>"; };
-		000000000000000000000034 /* App */ = {isa = PBXGroup; children = (
-			000000000000000000000001,
-			000000000000000000000013,
-			000000000000000000000011,
-			000000000000000000000012,
-			000000000000000000000033,
-		); path = App; sourceTree = "<group>"; };
-		000000000000000000000035 /* Products */ = {isa = PBXGroup; children = (
+			000000000000000000000014,
+			000000000000000000000015,
 			000000000000000000000017,
+			000000000000000000000018,
+			00000000000000000000001C,
+			00000000000000000000001E,
+			000000000000000000000050,
 		); sourceTree = "<group>"; };
-		000000000000000000000036 = {isa = PBXGroup; children = (
-			000000000000000000000034,
-			000000000000000000000035,
+		000000000000000000000052 /* App */ = {isa = PBXGroup; children = (
+			000000000000000000000001,
+			000000000000000000000022,
+			000000000000000000000020,
+			000000000000000000000021,
+			000000000000000000000051,
+		); path = App; sourceTree = "<group>"; };
+		000000000000000000000053 /* Products */ = {isa = PBXGroup; children = (
+			000000000000000000000026,
 		); sourceTree = "<group>"; };
-		000000000000000000000037 /* App */ = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000038 /* Build configuration list for PBXNativeTarget "App" */; buildPhases = (
-			00000000000000000000002F /* Sources */,
-			000000000000000000000030 /* Frameworks */,
-			000000000000000000000031 /* Resources */,
+		000000000000000000000054 = {isa = PBXGroup; children = (
+			000000000000000000000052,
+			000000000000000000000053,
+		); sourceTree = "<group>"; };
+		000000000000000000000055 /* App */ = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000056 /* Build configuration list for PBXNativeTarget "App" */; buildPhases = (
+			00000000000000000000004D /* Sources */,
+			00000000000000000000004E /* Frameworks */,
+			00000000000000000000004F /* Resources */,
 		); buildRules = (
 		); dependencies = (
 		); name = App;
 			packageProductDependencies = (
-				00000000000000000000002E /* GoogleMobileAds */,
+				00000000000000000000004C /* GoogleMobileAds */,
 			);
-		productName = App; productReference = 000000000000000000000017 /* App.app */; productType = "com.apple.product-type.application"; };
-		000000000000000000000039 /* Project object */ = {
+		productName = App; productReference = 000000000000000000000026 /* App.app */; productType = "com.apple.product-type.application"; };
+		000000000000000000000057 /* Project object */ = {
 			isa = PBXProject;
-			buildConfigurationList = 00000000000000000000003A /* Build configuration list for PBXProject */;
+			buildConfigurationList = 000000000000000000000058 /* Build configuration list for PBXProject */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			packageReferences = (
-				00000000000000000000002D /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+				00000000000000000000004B /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 			);
-			mainGroup = 000000000000000000000036;
-			productRefGroup = 000000000000000000000035 /* Products */;
+			mainGroup = 000000000000000000000054;
+			productRefGroup = 000000000000000000000053 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				000000000000000000000037 /* App */,
+				000000000000000000000055 /* App */,
 			);
 		};
-		00000000000000000000003B /* project:Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+		000000000000000000000059 /* project:Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -164,7 +224,7 @@
 			};
 			name = Debug;
 		};
-		00000000000000000000003C /* project:Release */ = {isa = XCBuildConfiguration; buildSettings = {
+		00000000000000000000005A /* project:Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -189,8 +249,8 @@
 			};
 			name = Release;
 		};
-		00000000000000000000003A /* Build configuration list for PBXProject */ = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000003B /* Debug */, 00000000000000000000003C /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		00000000000000000000003D /* target:Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+		000000000000000000000058 /* Build configuration list for PBXProject */ = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000059 /* Debug */, 00000000000000000000005A /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		00000000000000000000005B /* target:Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
@@ -205,10 +265,11 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 			};
 			name = Debug;
 		};
-		00000000000000000000003E /* target:Release */ = {isa = XCBuildConfiguration; buildSettings = {
+		00000000000000000000005C /* target:Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
@@ -227,7 +288,7 @@
 			};
 			name = Release;
 		};
-		000000000000000000000038 /* Build configuration list for PBXNativeTarget "App" */ = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000003D /* Debug */, 00000000000000000000003E /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000056 /* Build configuration list for PBXNativeTarget "App" */ = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000005B /* Debug */, 00000000000000000000005C /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 	};
-	rootObject = 000000000000000000000039 /* Project object */;
+	rootObject = 000000000000000000000057 /* Project object */;
 }
