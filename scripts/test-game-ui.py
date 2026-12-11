@@ -125,9 +125,6 @@ def main():
             raise subprocess.CalledProcessError(test_result.returncode, test_result.args)
 
 
-if __name__ == "__main__":
-    main()
-
 
 def rotate_captures_upright(directory, log):
     """XCUIScreen attachments come out as the portrait framebuffer
@@ -148,3 +145,7 @@ def rotate_captures_upright(directory, log):
         if height > width:
             subprocess.run(["sips", "-r", "270", str(png)],
                            stdout=log, stderr=subprocess.STDOUT, check=False)
+
+
+if __name__ == "__main__":
+    main()
