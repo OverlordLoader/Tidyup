@@ -477,18 +477,23 @@ final class BoardScene: SKScene {
             // plank so no pip hides behind it (r3 review: 8 gold +
             // 1 grey readable at 9/10). One shelf: centred column
             // already clears the single plank.
-            let pipYs: [CGFloat]
+            var pipYs: [CGFloat] = []
             if rows.count > 1 {
-                let shelfY = topPlankTop
-                pipYs = (0..<pipCount).map { i in
-                    i < 5
-                        ? shelfY + 14 + CGFloat(4 - i) * 17
-                        : shelfY - 22 - CGFloat(i - 5) * 17
+                let shelfY: CGFloat = topPlankTop
+                for i in 0..<pipCount {
+                    if i < 5 {
+                        pipYs.append(shelfY + 14 + CGFloat(4 - i) * 17)
+                    } else {
+                        pipYs.append(shelfY - 22 - CGFloat(i - 5) * 17)
+                    }
                 }
             } else {
-                let pipSpacing = min(18, frameH / CGFloat(pipCount + 1))
-                let pipTopY = frameMidY + pipSpacing * CGFloat(pipCount - 1) / 2
-                pipYs = (0..<pipCount).map { pipTopY - CGFloat($0) * pipSpacing }
+                let pipSpacing: CGFloat = min(18, frameH / CGFloat(pipCount + 1))
+                let pipTopY: CGFloat = frameMidY
+                    + pipSpacing * CGFloat(pipCount - 1) / 2
+                for i in 0..<pipCount {
+                    pipYs.append(pipTopY - CGFloat(i) * pipSpacing)
+                }
             }
             for i in 0..<pipCount {
                 let pip = SKShapeNode(circleOfRadius: 4.5)
