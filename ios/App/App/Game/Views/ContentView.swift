@@ -139,7 +139,6 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.6))
                 }
-                collectionRow
                 dailyRow
                 HStack(spacing: 16) {
                     Button("How to play") {
@@ -215,61 +214,43 @@ struct ContentView: View {
     /// Restored pieces as a brass decor strip under the cabinet shelf:
     /// the cabinet visibly gains its pieces as levels are completed.
     /// Locked pieces stay as dim silhouettes so the goal reads too.
+    /// The strip IS the collection entry (no extra sideboard row, so
+    /// the daily/settings rows keep their proven positions).
     private var restorationDecorStrip: some View {
-        HStack(spacing: 8) {
-            ForEach(CabinetRestoration.pieces) { piece in
-                let restored = completedLevels >= piece.requiredLevels
-                Image(systemName: piece.icon)
-                    .font(.caption)
-                    .foregroundColor(restored
-                        ? CabinetTheme.honeyOak.brassLightColor
-                        : Color.white.opacity(0.22))
-                    .frame(width: 24, height: 24)
-                    .background(CabinetTheme.honeyOak.walnutColor
-                        .opacity(restored ? 0.95 : 0.4))
-                    .clipShape(Circle())
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Cabinet restoration: \(CabinetRestoration.restoredPieces(completedLevels: completedLevels).count) of \(CabinetRestoration.pieces.count) pieces restored")
-        .accessibilityIdentifier("restoration-decor")
-    }
-
-    /// Collection entry on the sideboard: restoration progress and
-    /// the way into the collection screen.
-    private var collectionRow: some View {
         let restored = CabinetRestoration.restoredPieces(completedLevels: completedLevels)
         return Button {
             SoundManager.shared.play(.click)
             Haptics.tap()
             showCollection = true
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "archivebox.fill")
-                    .font(.title3)
-                    .foregroundColor(Color(hex: 0x67412B))
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Collection")
-                        .font(.subheadline.bold())
-                        .foregroundColor(Color(hex: 0x2E2118))
-                    Text("Cabinet \(restored.count)/\(CabinetRestoration.pieces.count) restored")
-                        .font(.caption2)
-                        .foregroundColor(Color(hex: 0x2E2118).opacity(0.65))
-                        .lineLimit(1)
+            HStack(spacing: 8) {
+                ForEach(CabinetRestoration.pieces) { piece in
+                    let isRestored = completedLevels >= piece.requiredLevels
+                    Image(systemName: piece.icon)
+                        .font(.caption)
+                        .foregroundColor(isRestored
+                            ? CabinetTheme.honeyOak.brassLightColor
+                            : Color.white.opacity(0.22))
+                        .frame(width: 24, height: 24)
+                        .background(CabinetTheme.honeyOak.walnutColor
+                            .opacity(isRestored ? 0.95 : 0.4))
+                        .clipShape(Circle())
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
+                Text("Collection \(restored.count)/\(CabinetRestoration.pieces.count)")
                     .font(.caption.bold())
-                    .foregroundColor(Color(hex: 0x2E2118).opacity(0.5))
+                    .foregroundColor(CabinetTheme.honeyOak.ivoryTextColor.opacity(0.85))
+                Image(systemName: "chevron.right")
+                    .font(.caption2.bold())
+                    .foregroundColor(CabinetTheme.honeyOak.ivoryTextColor.opacity(0.6))
             }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .padding(.horizontal, 12)
-            .background(Color(hex: 0xF3E5C9))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.black.opacity(0.25))
+            .clipShape(Capsule())
         }
-        .accessibilityIdentifier("collection-button")
+        .buttonStyle(.plain)
         .accessibilityLabel("Collection, cabinet \(restored.count) of \(CabinetRestoration.pieces.count) pieces restored")
+        .accessibilityIdentifier("collection-button")
     }
 
     /// Package B daily row: challenge, gift, wheel. Every card shows its

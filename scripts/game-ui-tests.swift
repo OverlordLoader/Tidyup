@@ -817,7 +817,6 @@ final class GameFlowUITests: XCTestCase {
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         ready(app.buttons["Play"])
-        XCTAssertTrue(container("restoration-decor").exists)
         let collectionButton = app.buttons["collection-button"]
         XCTAssertTrue(collectionButton.waitForExistence(timeout: 5))
         collectionButton.tap()

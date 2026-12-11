@@ -297,7 +297,7 @@ struct GameSidePanel: View {
         return Button {
             onOpenCollection()
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Image(systemName: "archivebox.fill")
                         .foregroundColor(Color(hex: 0xFF8A00))
