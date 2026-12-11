@@ -70,14 +70,36 @@ enum LevelGenerator {
     }
 
     static func generate(index: Int) -> LevelDef {
+        // Dense bands (index >= 50): legal reverse moves exhaust well
+        // before targetMoves, and the 1-empty final band exhausts
+        // soonest — first-deal pars measured 27.0/29.6/31.7/29.8 mean
+        // across bands, i.e. the top band played shallower than the one
+        // below it. Bounded best-of-salts retry with a per-band par
+        // floor restores the climb; deterministic (seed + salt), and
+        // levels 0-49 keep the original first-deal path byte-identical.
+        let parFloor: Int
+        switch index {
+        case 50..<62: parFloor = 28
+        case 62..<74: parFloor = 31
+        case 74..<88: parFloor = 34
+        case 88...: parFloor = 37
+        default: parFloor = 0
+        }
         var salt: UInt64 = 0
+        var best: (tubes: [TubeState], par: Int)?
         while true {
             var rng = SeededRNG(seed: UInt64(index &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0x1234_5678)
             let (colors, duplicates, emptyTubes) = config(for: index)
             if let deal = shuffled(colorIds: colorTubes(colors: colors, duplicates: duplicates),
                                    emptyTubes: emptyTubes,
                                    targetMoves: 10 + index * 2, rng: &rng) {
-                return LevelDef(index: index, tubes: deal.tubes, par: deal.par)
+                if deal.par >= parFloor {
+                    return LevelDef(index: index, tubes: deal.tubes, par: deal.par)
+                }
+                if best == nil || deal.par > best!.par { best = deal }
+                if salt >= 60, let best {
+                    return LevelDef(index: index, tubes: best.tubes, par: best.par)
+                }
             }
             salt &+= 1
         }
