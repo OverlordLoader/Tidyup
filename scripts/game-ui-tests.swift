@@ -806,14 +806,16 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
     }
 
-    /// Cabinet collection + duplicate-color first contact: with 74
-    /// levels unlocked (73 completed by sequential derivation), the
-    /// collection lists restored pieces, and level 74 — the first
-    /// duplicate-color board — shows the one-line explanatory note.
+    /// Cabinet collection + duplicate-color first contact: with 75
+    /// levels unlocked (74 completed by sequential derivation), the
+    /// collection lists restored pieces, and level 75 — the first
+    /// duplicate-color board (index 74; level 74's config deals zero
+    /// duplicates, r2 review D0) — shows the explanatory note on a
+    /// board that actually has the twist (13 bottles).
     /// Nothing here wins or spends.
     func testCabinetCollectionAndDuplicateNote() throws {
         app.terminate()
-        app.launchArguments += ["-tidyup.unlocked", "74"]
+        app.launchArguments += ["-tidyup.unlocked", "75"]
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         ready(app.buttons["Play"])
@@ -832,16 +834,25 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["levels"].tap()
         ready(app.buttons["level-2"])
         let grid = app.scrollViews.firstMatch
-        for _ in 0..<30 where !app.buttons["level-74"].isHittable {
+        for _ in 0..<30 where !app.buttons["level-75"].isHittable {
             if grid.exists { dragListDown(grid) } else { app.swipeUp() }
         }
-        ready(app.buttons["level-74"])
-        app.buttons["level-74"].tap()
+        ready(app.buttons["level-75"])
+        app.buttons["level-75"].tap()
         ready(app.buttons["tube-0"])
-        XCTAssertTrue(app.staticTexts["Level 74"].exists)
+        XCTAssertTrue(app.staticTexts["Level 75"].exists)
+        // The board under the note really is a duplicate board:
+        // 13 bottles (10 colors + 1 duplicate + 2 empties), and the
+        // dealt level carries a color with 8 segments.
+        XCTAssertTrue(app.buttons["tube-12"].exists,
+                      "level 75 deals 13 bottles")
+        let dealt = LevelGenerator.generate(index: 74).tubes
+        let colorCounts = Dictionary(grouping: dealt.flatMap(\.segments), by: { $0 })
+        XCTAssertTrue(colorCounts.values.contains { $0.count == 8 },
+                      "level 75 contains a duplicated color (8 segments)")
         let note = app.staticTexts["duplicate-color-note"]
         XCTAssertTrue(note.waitForExistence(timeout: 5),
-                      "level 74 first contact shows the duplicate-color note")
+                      "level 75 first contact shows the duplicate-color note")
         XCTAssertTrue(note.label.contains("both must end full"))
         captureFullFrame("duplicate-color-note")
         captureFullFrame("duplicate-color-note-fullframe")

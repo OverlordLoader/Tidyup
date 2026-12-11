@@ -118,18 +118,21 @@ enum LiquidRenderer {
         top: UIColor(white: 1, alpha: 0.08), bottom: UIColor(white: 1, alpha: 0))
 
     /// Cylindrical shading overlay shared by every liquid column.
+    // Strengthened (r2 review): the old 0.12 white core over a
+    // 32pt column vanished at thumbnail scale and bands read flat.
+    // Deeper edge falloff + a brighter core survive downscaling.
     private static let cylinderTexture: SKTexture = NodeTextures.horizontalGradient(stops: [
-        (UIColor(white: 0, alpha: 0.20), 0),
-        (UIColor(white: 0, alpha: 0.02), 0.22),
-        (UIColor(white: 1, alpha: 0.12), 0.42),
-        (UIColor(white: 1, alpha: 0.02), 0.62),
-        (UIColor(white: 0, alpha: 0.22), 1),
+        (UIColor(white: 0, alpha: 0.34), 0),
+        (UIColor(white: 0, alpha: 0.04), 0.20),
+        (UIColor(white: 1, alpha: 0.22), 0.40),
+        (UIColor(white: 1, alpha: 0.03), 0.62),
+        (UIColor(white: 0, alpha: 0.36), 1),
     ])
 
     private static func gradientTexture(for color: GameColor, id: Int) -> SKTexture {
         if let tex = gradientTextures[id] { return tex }
         let tex = NodeTextures.verticalGradient(
-            top: color.skColor.lightened(0.14), bottom: color.skColor.darkened(0.07))
+            top: color.skColor.lightened(0.14), bottom: color.skColor.darkened(0.13))
         gradientTextures[id] = tex
         return tex
     }
@@ -202,12 +205,12 @@ enum LiquidRenderer {
         surface.position = CGPoint(x: 0, y: -meniscusH / 2)
         surface.fillColor = topColor.lightSK
         surface.strokeColor = .clear
-        surface.alpha = 0.75
+        surface.alpha = 0.55
         node.addChild(surface)
         let glossH = max(2, meniscusH * 0.375)
         let gloss = SKShapeNode(ellipseOf: CGSize(width: (w - 6) * 0.7, height: glossH))
         gloss.position = CGPoint(x: 0, y: -glossH / 2)
-        gloss.fillColor = UIColor(white: 1, alpha: 0.6)
+        gloss.fillColor = UIColor(white: 1, alpha: 0.4)
         gloss.strokeColor = .clear
         node.addChild(gloss)
         // Color Assistance: one SMALL glyph per color run, centered in
@@ -277,6 +280,7 @@ final class BottleNode: SKNode {
     private var currentTilt: CGFloat = 0
 
     private var liquidLayer: SKNode!
+    private var glassNode: SKShapeNode!
     private var crop: SKCropNode!
     private var glowNode: SKSpriteNode!
     private var hintGlowNode: SKSpriteNode!
@@ -359,10 +363,14 @@ final class BottleNode: SKNode {
         let glass = SKShapeNode(path: glassPath)
         glass.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
             .withAlphaComponent(0.10)
-        glass.strokeColor = UIColor(white: 1, alpha: 0.92)
-        glass.lineWidth = 3
+        // Softened outline (r2 review): alpha 0.92 at 3pt on a 45pt
+        // bottle was a sticker keyline, the highest-contrast edge in
+        // the frame. Weight now lives in the base band and rim.
+        glass.strokeColor = UIColor(white: 1, alpha: 0.45)
+        glass.lineWidth = 1.75
         glass.zPosition = 10
         addChild(glass)
+        glassNode = glass
 
         // Thick glass base band: weight at the bottom of the vessel
         // (ChatGPT download review: thin outline = test tube; a
@@ -381,8 +389,8 @@ final class BottleNode: SKNode {
         let mouth = SKShapeNode(ellipseOf: CGSize(width: neckW, height: 7))
         mouth.position = CGPoint(x: 0, y: neckTopY)
         mouth.fillColor = UIColor(hex: 0x1E130C).withAlphaComponent(0.9)
-        mouth.strokeColor = UIColor(white: 1, alpha: 0.65)
-        mouth.lineWidth = 2
+        mouth.strokeColor = UIColor(white: 1, alpha: 0.45)
+        mouth.lineWidth = 1.5
         mouth.zPosition = 12
         addChild(mouth)
 
@@ -394,7 +402,7 @@ final class BottleNode: SKNode {
                                               width: max(3, w * 0.09),
                                               height: max(20, shoulderY - 22)),
                                  cornerRadius: 3)
-        stripe.fillColor = UIColor(white: 1, alpha: 0.30)
+        stripe.fillColor = UIColor(white: 1, alpha: 0.18)
         stripe.strokeColor = .clear
         stripe.zPosition = 11
         addChild(stripe)
@@ -402,7 +410,7 @@ final class BottleNode: SKNode {
                                              y: shoulderY - 48,
                                              width: max(2, w * 0.045), height: 40),
                                 cornerRadius: 1.5)
-        glint.fillColor = UIColor(white: 1, alpha: 0.48)
+        glint.fillColor = UIColor(white: 1, alpha: 0.32)
         glint.strokeColor = .clear
         glint.zPosition = 11
         addChild(glint)
@@ -412,7 +420,7 @@ final class BottleNode: SKNode {
                                                    width: max(1.5, w * 0.03),
                                                    height: max(20, shoulderY - 34)),
                                       cornerRadius: 1)
-        rightStreak.fillColor = UIColor(white: 1, alpha: 0.22)
+        rightStreak.fillColor = UIColor(white: 1, alpha: 0.14)
         rightStreak.strokeColor = .clear
         rightStreak.zPosition = 11
         addChild(rightStreak)
@@ -471,6 +479,12 @@ final class BottleNode: SKNode {
     func renderRuns(_ runs: [LiquidRenderer.Run], palette: [GameColor]) {
         let merged = LiquidRenderer.merged(runs)
         let totalUnits = merged.reduce(0) { $0 + $1.units }
+        // Empty bottles read as glass, not holes (r2 review): the
+        // 0.10 tint over recess brown was a near-black slab. An
+        // empty vessel gets a stronger warm-green glass fill; a
+        // filled one keeps the faint tint so liquid stays subject.
+        glassNode.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
+            .withAlphaComponent(totalUnits > 0.01 ? 0.10 : 0.30)
         let surfaceY = LiquidRenderer.inset(for: tubeW) + totalUnits * segH
         liquidLayer.removeAllChildren()
         liquidLayer.position = CGPoint(x: 0, y: surfaceY)
@@ -557,11 +571,14 @@ final class BottleNode: SKNode {
     private func setCompletionLabel(animate: Bool) {
         guard labelNode == nil else { return }
         let w = tubeW
-        let tagW = max(20, w * 0.52)
-        let tagH = max(14, w * 0.34)
+        let tagW = max(18, w * 0.44)
+        let tagH = max(12, w * 0.30)
         let node = SKNode()
-        node.position = CGPoint(x: 0, y: segH * 1.6)
-        node.zRotation = -0.06
+        // Hung at the neck, beside the shoulder — never on the
+        // liquid column (r2 review: the tag interrupted the one
+        // uninterrupted volume the mock asks for).
+        node.position = CGPoint(x: w * 0.30, y: neckBaseY - 8)
+        node.zRotation = 0.10
         let tag = SKShapeNode(
             rect: CGRect(x: -tagW / 2, y: -tagH / 2, width: tagW, height: tagH),
             cornerRadius: 4)

@@ -20,7 +20,8 @@ struct GameView: View {
     /// Completed-level count when this board opened, so the win
     /// overlay can name a restoration piece this win just restored.
     @State private var completedBefore: Int?
-    /// Duplicate-color first-contact note (level 74): shown once,
+    /// Duplicate-color first-contact note (level 75, the first board
+    /// whose config actually deals a duplicate): shown once,
     /// dismissal persists.
     @AppStorage("tidyup.duplicateNoteSeen") private var duplicateNoteSeen = false
     /// The dead-end banner is dismissible until the board changes again.
@@ -108,10 +109,16 @@ struct GameView: View {
                     // already starts below the HUD — adding hudHeight
                     // here double-counted it and pushed the panel 31pt
                     // off the bottom (other-guys review, Dec 11).
-                    .position(x: geo.size.width - Self.sidePanelWidth / 2,
+                    // Flush to the WINDOW trailing edge, not the safe
+                    // area's: the trailing inset is reclaimed for the
+                    // cabinet (see playRect), panel width unchanged.
+                    .position(x: geo.size.width + geo.safeAreaInsets.trailing
+                                - Self.sidePanelWidth / 2,
                               y: (geo.size.height - Self.hudHeight) / 2)
                 }
-                if engine.levelNumber == 74 && !duplicateNoteSeen && !engine.won {
+                if engine.levelNumber == 75 && !engine.isDaily
+                    && LevelGenerator.config(for: engine.levelIndex).duplicates > 0
+                    && !duplicateNoteSeen && !engine.won {
                     duplicateColorNote
                 }
                 if engine.showWinOverlay {
@@ -130,10 +137,7 @@ struct GameView: View {
                     s.scaleMode = .resizeFill
                     s.reduceMotion = reduceMotion
                     s.playRect = playRect(for: geo.size, insets: geo.safeAreaInsets)
-                    s.restoredPieceCount = CabinetRestoration.restoredPieces(
-                        completedLevels: CabinetRestoration.completedLevels(
-                            stars: progress.stars, unlocked: progress.unlocked,
-                            totalLevels: LevelGenerator.totalLevels)).count
+                    s.restoredPieceCount = restoredPieceCountNow
                     engine.onEvent = { [weak s] event in s?.handle(event) }
                     scene = s
                 }
@@ -144,7 +148,10 @@ struct GameView: View {
             .onChange(of: geo.safeAreaInsets) { _, _ in
                 scene?.updatePlayRect(playRect(for: geo.size, insets: geo.safeAreaInsets))
             }
+            .onChange(of: progress.stars) { _, _ in refreshRestoration() }
+            .onChange(of: progress.unlocked) { _, _ in refreshRestoration() }
             .onChange(of: engine.won) { _, won in
+                refreshRestoration()
                 if won {
                     AdsManager.shared.recordLevelCompleted()
                     // Level-up pays one Magic Pour booster, granted once per
@@ -179,10 +186,10 @@ struct GameView: View {
                         }
                     }
                 }
-                Button("Get More") { showSettings = true }
+                Button("Boosters") { showBoosterShop = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Watch a short ad for a free Magic Pour, or grab a 5-pack in Settings.")
+                Text("Watch a short ad for a free Magic Pour, or check your booster stock.")
             }
             .alert("Tidy Up!", isPresented: Binding(
                 get: { (store.lastError != nil || progress.recoveryNotice != nil) && !showSettings },
@@ -191,6 +198,24 @@ struct GameView: View {
             } message: { Text(store.lastError ?? progress.recoveryNotice ?? "") }
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// Restoration pieces earned so far, derived from persisted
+    /// progress. Re-read on every progress change (win, replay) so
+    /// the board dressing never goes stale (r2 review).
+    private var restoredPieceCountNow: Int {
+        CabinetRestoration.restoredPieces(
+            completedLevels: CabinetRestoration.completedLevels(
+                stars: progress.stars, unlocked: progress.unlocked,
+                totalLevels: LevelGenerator.totalLevels)).count
+    }
+
+    private func refreshRestoration() {
+        let count = restoredPieceCountNow
+        if scene?.restoredPieceCount != count {
+            scene?.restoredPieceCount = count
+            scene?.refreshRestoration()
+        }
     }
 
     // MARK: - HUD
@@ -336,7 +361,7 @@ struct GameView: View {
             if store.magicPourCount > 0 {
                 engine.magicPour(authorize: { store.consumeBooster() })
             } else if engine.canMagicPour {
-                if store.removeAds { showSettings = true }
+                if store.removeAds { showBoosterShop = true }
                 else { showMagicAdOffer = true }
             }
         }
@@ -469,7 +494,7 @@ struct GameView: View {
         return CabinetRestoration.newlyRestored(before: before, after: after)
     }
 
-    /// First duplicate-color board (level 74): two tubes share one
+    /// First duplicate-color board (level 75): two tubes share one
     /// color and BOTH must end full. One line, dismissible, shown
     /// once — the board itself is the teacher after that.
     private var duplicateColorNote: some View {
@@ -477,7 +502,7 @@ struct GameView: View {
             HStack(spacing: 8) {
                 Image(systemName: "info.circle.fill")
                     .foregroundColor(Color(hex: 0xFFD60A))
-                Text("New twist: two bottles share a color — both must end full.")
+                Text("New twist: one color fills two bottles — both must end full.")
                     .font(.subheadline.bold())
                     .foregroundColor(.white)
                     .accessibilityIdentifier("duplicate-color-note")
@@ -499,6 +524,9 @@ struct GameView: View {
             .padding(.top, Self.hudHeight + 6)
             Spacer()
         }
+        // Keep the capsule over the cabinet, never over the panel's
+        // currency row (r2 review D5).
+        .padding(.trailing, Self.sidePanelWidth + 8)
     }
 
     private func returnToLevels() {
@@ -524,25 +552,23 @@ struct GameView: View {
     /// GeometryReader, so the panel never sits under the camera cutout
     /// and the tubes never slide under the panel.
     private func playRect(for size: CGSize, insets: EdgeInsets) -> CGRect {
-        // Coordinate spaces (other-guys review, Dec 11): `size` is the
-        // SAFE-AREA size (750x381 on a 16 Pro) while the scene runs in
-        // window space (874x402). The old code subtracted the insets
-        // from the already-safe size — a double subtraction that left
-        // the board 70pt short of the panel (194pt dead margin, 28%
-        // bare wall at Level 100). Correct derivation: the panel's
-        // left edge in window space is insets.leading + size.width -
-        // sidePanelWidth; the board runs from insets.leading to 8pt
-        // short of it, so boardWidth = size.width - panel - 8 with NO
-        // inset term. Height likewise: safe height minus HUD only
-        // (insets.top/bottom are already excluded from size.height).
-        // SE (no insets): the 8pt gap would break the 13/14 cap —
-        // 7 columns render 389.5pt wide and need the full 395pt
-        // available in a 427pt rect — so inset-free phones keep a
-        // 2pt gap (there is no dead wall to reclaim there anyway).
+        // Edge-to-edge cabinet (r2 review fix 12): `size` is the
+        // SAFE-AREA size (750x381 on a 16 Pro) while the scene runs
+        // in window space (874x402). The cabinet now spans from the
+        // window's leading edge to 8pt short of the panel, and the
+        // panel sits flush at the trailing edge — reclaiming both
+        // 62pt safe-area wall strips (cabinet 502pt/57.4% ->
+        // 626pt/71.6% of width, the mock's 70-75%) with the panel
+        // width untouched. Bottle content stays inside the frame
+        // stiles (BoardLayout insets its row), so nothing tappable
+        // sits under the camera cutout. SE (no insets): the 8pt gap
+        // would break the 13/14-bottle cap, so inset-free phones
+        // keep a 2pt gap (there is no dead wall to reclaim there).
         let panelGap: CGFloat = (insets.leading + insets.trailing) > 0 ? 8 : 2
-        let boardWidth = max(1, size.width - Self.sidePanelWidth - panelGap)
+        let windowWidth = size.width + insets.leading + insets.trailing
+        let boardWidth = max(1, windowWidth - Self.sidePanelWidth - panelGap)
         let boardHeight = max(1, size.height - Self.hudHeight)
-        return CGRect(x: insets.leading, y: insets.bottom,
+        return CGRect(x: 0, y: insets.bottom,
                       width: boardWidth, height: boardHeight)
     }
 

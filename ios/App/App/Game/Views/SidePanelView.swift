@@ -49,7 +49,14 @@ struct GameSidePanel: View {
         // scrolling container and its children keep their own
         // identifiers (they are not under any identified element now).
         ZStack(alignment: .topLeading) {
-            parchment
+            // Parchment with a lit top edge and a wood frame, so the
+            // panel sits IN the cabinet instead of pasted on it
+            // (r2 review: flat cream slab, L* jump across a hard seam).
+            LinearGradient(colors: [parchment, parchmentDeep],
+                           startPoint: .top, endPoint: .bottom)
+                .overlay(Rectangle().stroke(walnut.opacity(0.55), lineWidth: 3))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.35), lineWidth: 1)
+                    .padding(2))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("side-panel")
@@ -88,6 +95,9 @@ struct GameSidePanel: View {
             .frame(width: 240)
         }
         .frame(width: 240)
+        // Content never paints past the parchment backing (r2
+        // review: restoration card extended below the cream).
+        .clipped()
     }
 
     // MARK: - Economy, level, streak, next unlock
@@ -157,7 +167,7 @@ struct GameSidePanel: View {
             Text(nextUnlockText)
                 .font(.caption)
                 .foregroundColor(darkText)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("next-unlock")
@@ -270,20 +280,29 @@ struct GameSidePanel: View {
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
                 }
-                .foregroundColor(ivoryText)
-                .frame(maxWidth: .infinity, minHeight: compact ? 40 : 44)
-                .background(toolButtonBackground)
+                .foregroundColor(compact ? ivoryText.opacity(0.85) : ivoryText)
+                .frame(maxWidth: .infinity, minHeight: compact ? 36 : 44)
+                // Secondary row (Shuffle / Magic Pour) sits visually
+                // below the 2x2: flatter, darker, thinner stroke
+                // (r2 review).
+                .background(compact
+                    ? AnyShapeStyle(Color(hex: 0x54331F).opacity(0.75))
+                    : AnyShapeStyle(toolButtonBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14)
-                    .stroke(Color(hex: 0xC8965D).opacity(0.45), lineWidth: 1))
+                    .stroke(Color(hex: 0xC8965D).opacity(compact ? 0.22 : 0.45),
+                            lineWidth: 1))
                 .opacity(disabled ? 0.55 : 1)
+                // Small brass badge (r2 review): the 21pt saturated-
+                // yellow dot was the loudest element in the frame
+                // and read as an unread-notification marker.
                 Text("\(count)")
                     .font(.caption2.bold())
-                    .foregroundColor(Color(hex: 0x2B1B4D))
-                    .padding(6)
-                    .background(count > 0 ? Color(hex: 0xFFD60A) : Color.white.opacity(0.55))
+                    .foregroundColor(Color(hex: 0x2E2118))
+                    .padding(3)
+                    .background(count > 0 ? Color(hex: 0xF4D47C) : Color.white.opacity(0.45))
                     .clipShape(Circle())
-                    .offset(x: 8, y: -8)
+                    .offset(x: 4, y: -4)
             }
         }
         .disabled(disabled)
@@ -330,7 +349,7 @@ struct GameSidePanel: View {
                 } ?? "Fully restored — tap to view the collection.")
                     .font(.caption)
                     .foregroundColor(mutedText)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .fixedSize(horizontal: false, vertical: true)
             }

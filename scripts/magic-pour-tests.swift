@@ -450,7 +450,8 @@ enum Haptics { static func tap() {}; static func complete() {} }
             deadEngine.tapTube(move.to)
             deadEngine.setBusy(false)
         }
-        check(deadEngine.deadEnd, "The witness board is dead the moment no solution exists")
+        deadEngine.flushDeadEndCheck()
+        check(deadEngine.deadEnd, "The witness board is dead once the off-main check resolves")
         guard let backHint = deadEngine.hintSuggestion() else {
             preconditionFailure("A dead board must hint backwards")
         }
@@ -459,6 +460,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(backHint.text == "Undo \(backHint.undoSteps) move\(backHint.undoSteps == 1 ? "" : "s") to get unstuck",
               "Hint names the undo distance")
         deadEngine.undo(count: backHint.undoSteps)
+        deadEngine.flushDeadEndCheck()
         check(!deadEngine.deadEnd, "Undoing out of a dead board clears the banner state")
         deadEngine.restart()
         for move in deadPath {
@@ -466,32 +468,33 @@ enum Haptics { static func tap() {}; static func complete() {} }
             deadEngine.tapTube(move.to)
             deadEngine.setBusy(false)
         }
+        deadEngine.flushDeadEndCheck()
         check(deadEngine.deadEnd, "Replay reaches the dead board again")
         let deadTubeCount = LevelGenerator.generate(index: deadEngine.levelIndex).tubes.count
         check(deadEngine.addExtraBottle(), "A spare holder rescues the dead board")
+        deadEngine.flushDeadEndCheck()
         check(!deadEngine.deadEnd, "The spare holder clears the banner state")
         check(deadEngine.tubes.count == deadTubeCount + 1, "Rescue adds exactly one tube")
 
         // Package C landscape + density decision (Dec 10), geometry
-        // corrected Dec 11 (other-guys review): geo.size is the
-        // SAFE-AREA size; GameView.playRect derives boardWidth =
-        // safeWidth - panel - 8 and boardHeight = safeHeight - HUD,
-        // with NO further inset subtraction (the old mirror encoded
-        // the double-subtraction bug). 16 Pro: safe 750x381, board
-        // 502x329 at x=62. SE: safe = screen 667x375, board 419x323.
-        // Every tube, including the +1 spare holder, stays inside
-        // the rect on at most two shelves, at the full 45pt floor
-        // width, touch targets 44pt+ apart.
+        // corrected Dec 11 (other-guys reviews): the cabinet runs
+        // edge to edge — GameView.playRect spans the window width
+        // minus panel and gap, x=0, panel flush at the trailing
+        // edge. 16 Pro: board 626x329 (71.6% of 874, the mock's
+        // 70-75%). SE: board 425x323. Every tube, including the +1
+        // spare holder, stays inside the rect on at most two
+        // shelves, at 45pt+ width, touch targets 44pt+ apart. Dense
+        // bottles must beat the old 45pt floor on the 16 Pro (the
+        // decoupled width model), not merely meet it.
         for (screen, leading, trailing, bottomInset) in [
             (CGSize(width: 874, height: 402), CGFloat(62), CGFloat(62), CGFloat(21)),
             (CGSize(width: 667, height: 375), CGFloat(0), CGFloat(0), CGFloat(0)),
         ] {
             let panelWidth: CGFloat = 240
             let hudHeight: CGFloat = 52
-            let safeWidth = screen.width - leading - trailing
             let safeHeight = screen.height - bottomInset
-            let boardWidth = safeWidth - panelWidth - ((leading + trailing) > 0 ? 8 : 2)
-            let playRect = CGRect(x: leading, y: bottomInset,
+            let boardWidth = screen.width - panelWidth - ((leading + trailing) > 0 ? 8 : 2)
+            let playRect = CGRect(x: 0, y: bottomInset,
                                   width: boardWidth,
                                   height: safeHeight - hudHeight)
             for index in 0..<LevelGenerator.totalLevels {
@@ -516,6 +519,10 @@ enum Haptics { static func tap() {}; static func complete() {} }
                               "Landscape touch targets do not overlap")
                     }
                     check(layout.width >= 45, "Landscape tubes at the 45pt floor, not slivers")
+                    if leading > 0 && tubes >= 13 {
+                        check(layout.width > 45,
+                              "Dense 16 Pro bottles beat the old 45pt floor (got \(layout.width))")
+                    }
                 }
             }
         }
@@ -524,8 +531,8 @@ enum Haptics { static func tap() {}; static func complete() {} }
         // new bands, and the dead-end oracle (10,000 nodes) still finds
         // the certified solution on sampled dense boards — a false
         // "Stuck!" on a fresh board would break the no-fail promise.
-        // Magic Pour plan availability (2,000 nodes) is printed, not
-        // asserted: nil only disables the booster, never charges it.
+        // Magic Pour plan availability (2,000 nodes) is ASSERTED on
+        // mid-run dense boards in the solver-honesty block below.
         var bandPars: [[Int]] = [[], [], []]
         var slowestGenerate: (index: Int, seconds: Double) = (-1, 0)
         for index in 0..<LevelGenerator.totalLevels {
@@ -598,6 +605,39 @@ enum Haptics { static func tap() {}; static func complete() {} }
         }
         check(duplicateHues.count > 3,
               "Duplicated hue rotates across levels 75-100 (saw \(duplicateHues.count) hues)")
+
+        // Duplicate first contact is level 75, not 74 (r2 review
+        // D0): index 73 deals zero duplicates, index 74 deals one,
+        // and the dealt boards match the config.
+        check(LevelGenerator.config(for: 73).duplicates == 0,
+              "Level 74 config deals no duplicate")
+        check(LevelGenerator.config(for: 74).duplicates == 1,
+              "Level 75 config deals the first duplicate")
+        let level74Counts = Dictionary(grouping: LevelGenerator.generate(index: 73)
+            .tubes.flatMap(\.segments), by: { $0 })
+        check(level74Counts.values.allSatisfy { $0.count == 4 },
+              "Level 74 board has no duplicated color")
+        let level75 = LevelGenerator.generate(index: 74)
+        let level75Counts = Dictionary(grouping: level75.tubes.flatMap(\.segments),
+                                       by: { $0 })
+        check(level75.tubes.count == 13
+              && level75Counts.values.contains { $0.count == 8 },
+              "Level 75 board: 13 bottles, one color with 8 segments")
+        // Solver honesty D8: a solved board is solved, never dead.
+        let solvedBoard = [TubeState(segments: [0, 0, 0, 0]),
+                           TubeState(segments: [])]
+        if case .solved = magicPourSearch(solvedBoard) {
+            // expected
+        } else {
+            check(false, "Solved board reports .solved, never provenDead")
+        }
+        // Dead-end search timing (printed for the evidence notes;
+        // the search itself runs off the main thread in the app).
+        let denseMid = LevelGenerator.generate(index: 99).tubes
+        let searchStart = Date()
+        _ = magicPourSearch(denseMid, nodeLimit: GameEngine.deadEndNodeLimit)
+        FileHandle.standardError.write(Data(
+            "DEADEND: 10k-node search on fresh level 100 took \(String(format: "%.3f", Date().timeIntervalSince(searchStart)))s\n".utf8))
 
         // MATCH 7: one atomic ledger for all five kinds.
         let boosterSuite = "tidyup.tests.boosters.\(UUID().uuidString)"

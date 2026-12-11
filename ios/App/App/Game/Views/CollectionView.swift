@@ -23,9 +23,6 @@ struct CollectionView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Cabinet Restoration")
-                                .font(.title3.bold())
-                                .foregroundColor(theme.ivoryTextColor)
                             Text("\(restored.count) of \(CabinetRestoration.pieces.count) pieces restored · \(completed) levels completed")
                                 .font(.subheadline)
                                 .foregroundColor(theme.ivoryTextColor.opacity(0.8))
@@ -58,7 +55,7 @@ struct CollectionView: View {
                     .padding(16)
                 }
             }
-            .navigationTitle("Collection")
+            .navigationTitle("Cabinet Restoration")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

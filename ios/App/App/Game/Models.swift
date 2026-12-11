@@ -106,44 +106,57 @@ struct BoardLayout {
             rect = CGRect(x: 0, y: 120, width: size.width,
                           height: max(1, size.height - 240))
         }
-        let availableWidth = max(1, rect.width - (playRect == nil ? 40 : 32))
-        let availableHeight = max(1, rect.height - (playRect == nil ? 0 : 16))
-        let columns: Int
         if playRect == nil {
             // Portrait is legacy (the game is landscape-locked), but the
             // layout must still fit: past 12 tubes 5 columns overflow a
             // 430pt-wide portrait rect, so dense boards drop to 4.
-            columns = count <= 4 ? count : (count <= 6 ? 3 : (count <= 8 ? 4 : (count <= 12 ? 5 : 4)))
-        } else {
-            columns = Self.wideColumns(count: count, availableWidth: availableWidth,
-                                       availableHeight: availableHeight)
-        }
-        let rows = (count + columns - 1) / columns
-        let horizontal = availableWidth / (CGFloat(columns) * 68 + CGFloat(columns - 1) * 20)
-        let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
-            / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
-        let scale = min(1, horizontal, vertical)
-        // Landscape only (playRect != nil): whole-point tube widths
-        // floored at 45pt. The tube button frame is max(44, width), but
-        // XCTest derives the reported width from the frame edges in
-        // floating point and can read a true 44.0 back as
-        // 43.999999999999986 — a floor of exactly 44 would fail the same
-        // way, so the floor carries a full point of margin. Applied
-        // here, before gapX/positions, so the grid stays consistent.
-        // Portrait (nil play rect) is byte-identical: 68 * scale.
-        let width: CGFloat
-        if playRect == nil {
+            // Byte-identical to the pre-landscape math.
+            let availableWidth = max(1, rect.width - 40)
+            let availableHeight = max(1, rect.height)
+            let columns = count <= 4 ? count : (count <= 6 ? 3 : (count <= 8 ? 4 : (count <= 12 ? 5 : 4)))
+            let rows = (count + columns - 1) / columns
+            let horizontal = availableWidth / (CGFloat(columns) * 68 + CGFloat(columns - 1) * 20)
+            let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
+                / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
+            let scale = min(1, horizontal, vertical)
             width = 68 * scale
-        } else {
-            width = max(45, ceil(68 * scale))
+            segmentHeight = 46 * scale
+            let gapX = max(20 * scale, 48 - width)
+            let gapY = 30 * scale
+            let height = segmentHeight * CGFloat(tubeCapacity) + 30
+            let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY
+            let top = rect.midY + gridHeight / 2
+            positions = (0..<count).map { index in
+                let row = index / columns
+                let column = index % columns
+                let inRow = min(columns, count - row * columns)
+                let rowWidth = CGFloat(inRow) * width + CGFloat(inRow - 1) * gapX
+                return CGPoint(x: rect.midX - rowWidth / 2 + CGFloat(column) * (width + gapX) + width / 2,
+                               y: top - CGFloat(row) * (height + gapY) - height)
+            }
+            return
         }
-        let segmentHeight = 46 * scale
-        self.width = width
-        self.segmentHeight = segmentHeight
-        // A short viewport may shrink art more than touch targets. Keep tube
-        // centers at least 48pt apart so 44pt accessible controls don't overlap.
-        let gapX = max(20 * scale, 48 - width)
-        let gapY = 30 * scale
+        // Landscape (r2 review): width and height are decoupled. The
+        // old single-scale model let the two-shelf height bind, so the
+        // 45pt width floor pinned every dense bottle at 45pt however
+        // wide the cabinet got — reclaiming the safe-area strips
+        // bought segment height only, ~1pp of colour. Bottles are
+        // now sized by the row they sit in: as wide as the cabinet
+        // allows (capped at 64pt, floored at 45pt for the 44pt touch
+        // target + XCTest float margin), with segment height from
+        // the shelf height. The row insets 20pt each side so bottles
+        // clear the frame stiles even though the cabinet itself now
+        // runs edge to edge.
+        let availableWidth = max(1, rect.width - 40)
+        let availableHeight = max(1, rect.height - 16)
+        let columns = Self.wideColumns(count: count, availableWidth: availableWidth,
+                                       availableHeight: availableHeight)
+        let rows = (count + columns - 1) / columns
+        width = Self.landscapeWidth(columns: columns, availableWidth: availableWidth)
+        segmentHeight = Self.landscapeSegmentHeight(rows: rows,
+                                                    availableHeight: availableHeight)
+        let gapX = Self.landscapeGap
+        let gapY: CGFloat = 28
         let height = segmentHeight * CGFloat(tubeCapacity) + 30
         let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY
         let top = rect.midY + gridHeight / 2
@@ -157,45 +170,63 @@ struct BoardLayout {
         }
     }
 
-    /// Wide-board column search: the column count that makes tubes biggest.
-    /// Ties break toward a balanced last row (no lone tube stranded on a
-    /// second row), then toward more columns (a wider spread).
-    ///
-    /// The 45pt landscape width floor participates in the search: a
-    /// candidate whose RENDERED row (floored width + real gap) exceeds
-    /// the available width is rejected, however good its modelled scale.
-    /// Without this, a 15-bottle board on an SE chose 8 columns and laid
-    /// out 440.9pt of bottles inside a 427pt play rect — tubes drawn
-    /// into the side panel (density decision, Dec 10).
+    /// Horizontal breathing room between landscape bottles. Centres
+    /// land width+10 apart (>= 55pt at the 45pt floor), so 44pt+
+    /// touch targets never overlap.
+    private static let landscapeGap: CGFloat = 10
+
+    private static func landscapeWidth(columns: Int, availableWidth: CGFloat) -> CGFloat {
+        let perColumn = (availableWidth - CGFloat(columns - 1) * landscapeGap)
+            / CGFloat(columns)
+        return min(64, max(45, floor(perColumn)))
+    }
+
+    private static func landscapeSegmentHeight(rows: Int,
+                                               availableHeight: CGFloat) -> CGFloat {
+        // Each row reserves 30pt of neck/cork above the liquid and
+        // 28pt between shelves (plank + clearance).
+        let usable = availableHeight - CGFloat(rows) * 30
+            - CGFloat(rows - 1) * 28
+        return min(46, max(18, usable / (CGFloat(rows) * CGFloat(tubeCapacity))))
+    }
+
+    /// Wide-board column search: at most two shelves, and from 7
+    /// bottles always two (the cabinet's composition — a single
+    /// shelf of 9 reads as a counter, not the mock). Among legal
+    /// column counts the one with the largest bottle area wins;
+    /// ties break toward a balanced last row, then fewer columns
+    /// (a centred, symmetric spread). A candidate whose floored
+    /// 45pt bottles cannot fit the row is rejected outright.
     private static func wideColumns(count: Int, availableWidth: CGFloat,
                                     availableHeight: CGFloat) -> Int {
         guard count > 4 else { return count }
         var bestColumns = count
-        var bestScale: CGFloat = -1
+        var bestArea: CGFloat = -1
         var bestShortfall = Int.max
         for columns in 1...count {
             let rows = (count + columns - 1) / columns
-            let horizontal = availableWidth / (CGFloat(columns) * 68 + CGFloat(columns - 1) * 20)
-            let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
-                / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
-            let scale = min(1, horizontal, vertical)
-            let renderedWidth = max(45, ceil(68 * scale))
-            let renderedGap = max(20 * scale, 48 - renderedWidth)
-            let rowWidth = CGFloat(columns) * renderedWidth
-                + CGFloat(columns - 1) * renderedGap
+            guard rows <= 2 else { continue }
+            if count >= 7 && rows < 2 { continue }
+            let w = landscapeWidth(columns: columns, availableWidth: availableWidth)
+            let rowWidth = CGFloat(columns) * w
+                + CGFloat(columns - 1) * landscapeGap
             guard rowWidth <= availableWidth + 0.1 else { continue }
+            let segH = landscapeSegmentHeight(rows: rows,
+                                              availableHeight: availableHeight)
+            let area = w * segH
             let inLastRow = count - (rows - 1) * columns
             let shortfall = columns - inLastRow
-            if scale > bestScale + 1e-9
-                || (abs(scale - bestScale) <= 1e-9 && (shortfall < bestShortfall
-                    || (shortfall == bestShortfall && columns > bestColumns))) {
-                bestScale = scale
+            if area > bestArea + 0.5
+                || (abs(area - bestArea) <= 0.5 && (shortfall < bestShortfall
+                    || (shortfall == bestShortfall && columns < bestColumns))) {
+                bestArea = area
                 bestColumns = columns
                 bestShortfall = shortfall
             }
         }
         return bestColumns
     }
+
 }
 
 // MARK: - Rules (single source of truth)
@@ -250,7 +281,11 @@ enum SolverResult {
 
 func magicPourSearch(_ tubes: [TubeState], nodeLimit: Int = 2_000,
                      depthLimit: Int = 128) -> SolverResult {
-    guard nodeLimit > 0, depthLimit > 0, !isSolved(tubes),
+    // A solved board is solved, never "proven dead" (r2 review D8):
+    // a future caller without its own isSolved guard must not light
+    // "Stuck!" on a win.
+    if isSolved(tubes) { return .solved([]) }
+    guard nodeLimit > 0, depthLimit > 0,
           tubes.allSatisfy({ $0.segments.count <= tubeCapacity }) else { return .provenDead }
     let counts = Dictionary(grouping: tubes.flatMap(\.segments), by: { $0 })
     guard counts.values.allSatisfy({ $0.count % tubeCapacity == 0 }) else { return .provenDead }

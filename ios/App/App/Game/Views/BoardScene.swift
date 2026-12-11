@@ -32,10 +32,23 @@ final class BoardScene: SKScene {
     /// Nil keeps the old full-screen portrait layout.
     var playRect: CGRect?
 
-    /// Restored cabinet pieces (0-10), shown as brass pips on the
-    /// cornice so restoration is visible IN the board frame — the
-    /// store screenshot — not only on home/collection screens.
+    /// Restored cabinet pieces (0-10). The pieces themselves are
+    /// drawn on the board, gated by count (r2 review: lanterns,
+    /// herbs, knobs and trim used to render ungated from level 1,
+    /// and six pieces were never drawn at all — the collection was
+    /// a list, not a cabinet). Order matches CabinetRestoration:
+    /// 1 knobs, 2 herbs, 3 lantern, 4 shelf trim, 5 cork rack,
+    /// 6 garland, 7 glass doors, 8 brass plaque, 9 sign, 10 master.
     var restoredPieceCount: Int = 0
+
+    private func hasPiece(_ index: Int) -> Bool { restoredPieceCount > index }
+
+    /// Rebuild after restoration progress changes (win / replay),
+    /// so newly earned pieces appear in the board frame at once.
+    func refreshRestoration() {
+        guard view != nil, !animating else { needsLayout = true; return }
+        rebuildScene()
+    }
 
     /// Re-lay out for a new play rect (rotation / safe-area change). A
     /// rebuild mid-animation waits for the queue to drain first.
@@ -144,8 +157,10 @@ final class BoardScene: SKScene {
         let rect = playRect ?? CGRect(x: 0, y: 0, width: size.width, height: size.height)
         guard rect.width > 200, rect.height > 160 else { return }
         for side in [CGFloat(-1), CGFloat(1)] {
-            let cornerX = side < 0 ? rect.minX + 34 : rect.maxX - 34
+            let cornerX = side < 0 ? rect.minX + 44 : rect.maxX - 44
             let topY = rect.maxY - 30
+            // Lantern (restoration piece 3): absent until earned.
+            if hasPiece(2) {
             // Lantern glow halo.
             let halo = SKSpriteNode(texture: NodeTextures.glow,
                                     color: UIColor(hex: theme.warmLight),
@@ -177,9 +192,12 @@ final class BoardScene: SKScene {
             core.position = CGPoint(x: cornerX, y: topY - 22)
             core.zPosition = -8.4
             addChild(core)
+            }
+            // Herb bundle (restoration piece 2): absent until earned.
+            if hasPiece(1) {
             // Dried-herb bundle beside the lantern: tied stems fanning
             // down with sage leaf ellipses.
-            let herbX = cornerX + side * 30
+            let herbX = cornerX + side * 26
             for i in -2...2 {
                 let stem = SKSpriteNode(
                     color: UIColor(hex: theme.sage).withAlphaComponent(0.55),
@@ -203,6 +221,7 @@ final class BoardScene: SKScene {
             tie.position = CGPoint(x: herbX, y: topY - 14)
             tie.zPosition = -8.4
             addChild(tie)
+            }
             // Inset wall panel down the side: a recessed rectangle with
             // a lighter inner bevel, like the mock's door panels.
             let panelX = side < 0 ? rect.minX + 20 : rect.maxX - 20
@@ -330,6 +349,18 @@ final class BoardScene: SKScene {
             edge.position = CGPoint(x: centerX, y: plankTop - 0.75)
             edge.zPosition = -1
             addChild(edge)
+            // Shelf Trim (restoration piece 4): honey-oak trim strip
+            // along the plank's front face, absent until earned.
+            if hasPiece(3) {
+                let trim = SKSpriteNode(
+                    texture: NodeTextures.verticalGradient(
+                        top: UIColor(hex: theme.honeyOak),
+                        bottom: UIColor(hex: theme.shelfBottom)),
+                    size: CGSize(width: plankW, height: 4))
+                trim.position = CGPoint(x: centerX, y: plankTop - 9)
+                trim.zPosition = -1.5
+                addChild(trim)
+            }
             // Darker underside.
             let under = SKSpriteNode(
                 texture: NodeTextures.verticalGradient(
@@ -388,7 +419,30 @@ final class BoardScene: SKScene {
                 insetPanel.position = CGPoint(x: sx, y: frameMidY)
                 insetPanel.zPosition = -2.5
                 addChild(insetPanel)
-                // Brass knob at mid-height, like the mock's doors.
+                // Glass Doors (restoration piece 7): a clear pane
+                // with a diagonal sheen over the scuffed inset panel.
+                if hasPiece(6) {
+                    let pane = SKShapeNode(
+                        rect: CGRect(x: -4.5, y: -frameH * 0.36,
+                                     width: 9, height: frameH * 0.72),
+                        cornerRadius: 4)
+                    pane.fillColor = UIColor(hex: 0xBFD9E8).withAlphaComponent(0.16)
+                    pane.strokeColor = UIColor(white: 1, alpha: 0.35)
+                    pane.lineWidth = 1
+                    pane.position = CGPoint(x: sx, y: frameMidY)
+                    pane.zPosition = -2.45
+                    addChild(pane)
+                    let sheen = SKSpriteNode(
+                        color: UIColor(white: 1, alpha: 0.20),
+                        size: CGSize(width: 3, height: frameH * 0.5))
+                    sheen.position = CGPoint(x: sx - 1, y: frameMidY + frameH * 0.08)
+                    sheen.zRotation = 0.18
+                    sheen.zPosition = -2.44
+                    addChild(sheen)
+                }
+                // Brass Knobs (restoration piece 1): absent until
+                // the first completed level earns them.
+                guard hasPiece(0) else { continue }
                 let knob = SKShapeNode(circleOfRadius: 4.5)
                 knob.fillColor = UIColor(hex: theme.brassLight)
                 knob.strokeColor = UIColor(hex: theme.brassDark)
@@ -397,14 +451,15 @@ final class BoardScene: SKScene {
                 knob.zPosition = -2.4
                 addChild(knob)
             }
-            // Restoration pips on the cornice: one per cabinet piece,
-            // brass when restored, dim when not. First payoff lands
-            // at 1 completed level, second at 3.
+            // Restoration pips: a vertical brass column down the
+            // left stile (r2 review: cornice pips sat behind the
+            // top-row bottle necks at dense levels). The stile is
+            // clear of every bottle, so progress reads in-frame.
             let pipCount = CabinetRestoration.pieces.count
-            let pipSpacing: CGFloat = 16
-            let pipStartX = pr.midX - pipSpacing * CGFloat(pipCount - 1) / 2
+            let pipSpacing = min(18, frameH / CGFloat(pipCount + 1))
+            let pipTopY = frameMidY + pipSpacing * CGFloat(pipCount - 1) / 2
             for i in 0..<pipCount {
-                let pip = SKShapeNode(circleOfRadius: 4)
+                let pip = SKShapeNode(circleOfRadius: 3.5)
                 let restored = i < restoredPieceCount
                 pip.fillColor = restored
                     ? UIColor(hex: theme.brassLight)
@@ -413,8 +468,8 @@ final class BoardScene: SKScene {
                     ? UIColor(hex: theme.brassDark)
                     : UIColor(white: 1, alpha: 0.10)
                 pip.lineWidth = 1
-                pip.position = CGPoint(x: pipStartX + CGFloat(i) * pipSpacing,
-                                       y: frameTop - 6)
+                pip.position = CGPoint(x: pr.minX + 7,
+                                       y: pipTopY - CGFloat(i) * pipSpacing)
                 pip.zPosition = -2.3
                 addChild(pip)
             }
@@ -436,6 +491,132 @@ final class BoardScene: SKScene {
                 edge.zPosition = -2.5
                 addChild(edge)
             }
+            buildRestorationPieces(theme: theme, rect: pr,
+                                   frameTop: frameTop, frameBottom: frameBottom,
+                                   frameMidY: frameMidY, frameH: frameH)
+        }
+    }
+
+    /// The restoration pieces that live on the cabinet frame itself
+    /// (r2 review: six pieces were never drawn). Each appears only
+    /// once earned, so the board visibly transforms as the
+    /// collection grows — before/after in the store frame.
+    private func buildRestorationPieces(theme: CabinetTheme, rect pr: CGRect,
+                                        frameTop: CGFloat, frameBottom: CGFloat,
+                                        frameMidY: CGFloat, frameH: CGFloat) {
+        // Cork Rack (piece 5): a small rack of spare corks in the
+        // bottom-right margin, clear of the bottle row.
+        if hasPiece(4) {
+            let rackX = pr.maxX - 34
+            let rackY = frameBottom + 30
+            let rack = SKShapeNode(rect: CGRect(x: -18, y: -16, width: 36, height: 32),
+                                   cornerRadius: 4)
+            rack.fillColor = UIColor(hex: theme.darkWalnut).withAlphaComponent(0.85)
+            rack.strokeColor = UIColor(hex: theme.honeyOak).withAlphaComponent(0.6)
+            rack.lineWidth = 1.5
+            rack.position = CGPoint(x: rackX, y: rackY)
+            rack.zPosition = -2.4
+            addChild(rack)
+            for row in 0..<2 {
+                for col in 0..<3 {
+                    let cork = SKShapeNode(circleOfRadius: 4.5)
+                    cork.fillColor = UIColor(hex: theme.corkLight)
+                    cork.strokeColor = UIColor(hex: theme.corkDark)
+                    cork.lineWidth = 1
+                    cork.position = CGPoint(x: rackX - 11 + CGFloat(col) * 11,
+                                            y: rackY - 7 + CGFloat(row) * 14)
+                    cork.zPosition = -2.3
+                    addChild(cork)
+                }
+            }
+        }
+        // Garland (piece 6): sage leaves strung across the cornice,
+        // dipping in the middle. Behind the bottles (z -2.2), so it
+        // shows in the gaps and margins, never over a neck.
+        if hasPiece(5) {
+            let leaves = 15
+            for i in 0..<leaves {
+                let t = CGFloat(i) / CGFloat(leaves - 1)
+                let x = pr.minX + 30 + t * (pr.width - 60)
+                let dip = sin(t * .pi) * 10
+                let leaf = SKShapeNode(ellipseOf: CGSize(width: 9, height: 14))
+                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.85)
+                leaf.strokeColor = .clear
+                leaf.position = CGPoint(x: x, y: frameTop - 16 - dip)
+                leaf.zRotation = (t - 0.5) * 1.2
+                leaf.zPosition = -2.2
+                addChild(leaf)
+            }
+        }
+        // Brass Plaque (piece 8): engraved plaque centred on the
+        // base rail.
+        if hasPiece(7) {
+            let plaque = SKShapeNode(rect: CGRect(x: -30, y: -5, width: 60, height: 10),
+                                     cornerRadius: 3)
+            plaque.fillColor = UIColor(hex: theme.brassMid)
+            plaque.strokeColor = UIColor(hex: theme.brassDark)
+            plaque.lineWidth = 1
+            plaque.position = CGPoint(x: pr.midX, y: frameBottom + 6)
+            plaque.zPosition = -2.3
+            addChild(plaque)
+            for dx in [CGFloat(-24), CGFloat(24)] {
+                let rivet = SKShapeNode(circleOfRadius: 1.6)
+                rivet.fillColor = UIColor(hex: theme.brassDark)
+                rivet.strokeColor = .clear
+                rivet.position = CGPoint(x: pr.midX + dx, y: frameBottom + 6)
+                rivet.zPosition = -2.2
+                addChild(rivet)
+            }
+        }
+        // Apothecary Sign (piece 9): carved sign hung under the
+        // cornice, behind the bottle necks.
+        if hasPiece(8) {
+            let sign = SKShapeNode(rect: CGRect(x: -46, y: -8, width: 92, height: 16),
+                                   cornerRadius: 4)
+            sign.fillColor = UIColor(hex: theme.signTop)
+            sign.strokeColor = UIColor(hex: theme.brassDark)
+            sign.lineWidth = 1.5
+            sign.position = CGPoint(x: pr.midX, y: frameTop - 24)
+            sign.zPosition = -2.25
+            addChild(sign)
+            for dx in [CGFloat(-38), CGFloat(38)] {
+                let chain = SKSpriteNode(
+                    color: UIColor.black.withAlphaComponent(0.5),
+                    size: CGSize(width: 2, height: 10))
+                chain.position = CGPoint(x: pr.midX + dx, y: frameTop - 11)
+                chain.zPosition = -2.25
+                addChild(chain)
+            }
+            // Three brass dots stand in for carved lettering at
+            // board scale (no font dependency in the scene).
+            for dx in [CGFloat(-18), CGFloat(0), CGFloat(18)] {
+                let dot = SKShapeNode(circleOfRadius: 2.2)
+                dot.fillColor = UIColor(hex: theme.brassLight)
+                dot.strokeColor = .clear
+                dot.position = CGPoint(x: pr.midX + dx, y: frameTop - 24)
+                dot.zPosition = -2.2
+                addChild(dot)
+            }
+        }
+        // Master Cabinet (piece 10): gilt edges on both rails and a
+        // warm glow across the whole cabinet — the finished piece.
+        if hasPiece(9) {
+            for railY in [frameTop - 6, frameBottom + 6] {
+                let gilt = SKSpriteNode(color: UIColor(hex: theme.brassLight),
+                                        size: CGSize(width: pr.width, height: 2))
+                gilt.alpha = 0.9
+                gilt.position = CGPoint(x: pr.midX, y: railY + 5)
+                gilt.zPosition = -2.2
+                addChild(gilt)
+            }
+            let glow = SKSpriteNode(texture: NodeTextures.glow,
+                                    color: UIColor(hex: theme.warmLight),
+                                    size: CGSize(width: pr.width, height: frameH))
+            glow.colorBlendFactor = 1
+            glow.alpha = 0.14
+            glow.position = CGPoint(x: pr.midX, y: frameMidY)
+            glow.zPosition = -2.6
+            addChild(glow)
         }
     }
 

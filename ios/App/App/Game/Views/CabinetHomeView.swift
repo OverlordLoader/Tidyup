@@ -135,6 +135,7 @@ struct ColorSymbolView: View {
 struct CabinetBottle: View {
     /// Liquid colors, bottom -> top.
     var colors: [Int]
+    @ObservedObject private var display = DisplaySettings.shared
 
     @State private var wobbleTrigger = 0
 
@@ -212,7 +213,10 @@ struct CabinetBottle: View {
                                 .frame(width: 25, height: 3)
                                 .offset(y: -(CGFloat(colors.count) * layerHeight) - 4)
                         }
-                        // One symbol per liquid layer.
+                        // One symbol per liquid layer — only in
+                        // Color Assistance modes, matching the board
+                        // (r2 review D6: home always drew glyphs).
+                        if display.colorAssistance.showsSymbols {
                         VStack(spacing: 0) {
                             ForEach(colors.reversed(), id: \.self) { id in
                                 ColorSymbolView(
@@ -226,6 +230,7 @@ struct CabinetBottle: View {
                                alignment: .bottom)
                         .padding(.bottom, 5)
                         .padding(.horizontal, 5)
+                        }
                         // Glass highlight: bright bar down the left side.
                         RoundedRectangle(cornerRadius: 3)
                             .fill(Color.white.opacity(0.28))

@@ -134,6 +134,9 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     func requestProducts() async {
+        // Purchases disabled: never fetch, never surface a store
+        // error for a store that is off on purpose (r2 review D2).
+        guard Self.purchasesEnabled else { productsRequested = true; return }
         guard !productsLoading else { return }
         productsLoading = true
         defer { productsLoading = false; productsRequested = true }

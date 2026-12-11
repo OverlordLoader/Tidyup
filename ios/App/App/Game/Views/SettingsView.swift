@@ -21,7 +21,15 @@ struct SettingsView: View {
                     Section {
                         restoreRow
                         if !store.productsLoading {
-                            Button("Retry loading store") { Task { await store.requestProducts() } }
+                            Button("Retry loading store") {
+                                if StoreManager.purchasesEnabled {
+                                    Task { await store.requestProducts() }
+                                } else {
+                                    // Honest feedback, not a silent
+                                    // no-op (r2 review D2).
+                                    store.lastError = "Purchases are turned off in this build, so there is no store to load. Boosters are earned by playing."
+                                }
+                            }
                         }
                     }
                     // Display LAST, not first: the store rows must stay at
@@ -178,5 +186,8 @@ struct SettingsView: View {
             }
             .padding(.vertical, 4)
         }
+        // Kill switch covers Restore too (r2 review D1): the row
+        // was tappable and silently did nothing.
+        .disabled(!StoreManager.purchasesEnabled || store.purchaseInProgress)
     }
 }

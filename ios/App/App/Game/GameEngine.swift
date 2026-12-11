@@ -43,9 +43,10 @@ final class GameEngine: ObservableObject {
     /// rest of the level (undo never removes it) and vanishes on restart.
     @Published private(set) var extraBottleActive: Bool = false
 
-    /// Solver budget for the dead-end / hint rule. The Magic Pour cache
-    /// (2,000 nodes) is consulted first; only when it finds no plan does
-    /// this larger search run, so a normal pour never pays for it.
+    /// Solver budget for the dead-end rule. The Magic Pour cache
+    /// (2,000 nodes) is consulted first; only when it finds no plan
+    /// does this larger search run — and it runs OFF the main thread
+    /// (r2 review D7), so a pour never waits on it.
     static let deadEndNodeLimit = 10_000
 
     let levelIndex: Int
@@ -259,8 +260,11 @@ final class GameEngine: ObservableObject {
     /// board again. Nil when the board is solved or no way back exists.
     func hintSuggestion() -> HintSuggestion? {
         guard !isSolved(tubes) else { return nil }
-        if let solution = magicPourSolution(tubes, nodeLimit: Self.deadEndNodeLimit),
-           let first = solution.first {
+        // Forward hint from the cached Magic Pour plan (2,000-node
+        // budget, already computed for canMagicPour) — the old code
+        // ran a fresh 10,000-node search on the main thread before
+        // the capped history walk (r2 review).
+        if let plan = plannedMagicPour(), let first = plan.moves.first {
             let text = "Pour \(ColorCatalog.name(for: first.color)) onto tube \(first.to + 1)"
             return HintSuggestion(move: first, undoSteps: 0, text: text)
         }
@@ -375,18 +379,66 @@ final class GameEngine: ObservableObject {
 
     // MARK: - Dead-end detection (MATCH 8)
 
-    /// The dead-end rule: the board is dead when no solution exists from
-    /// it. The cached Magic Pour plan (2,000 nodes) is consulted first —
-    /// a plan means the board is alive and no big search runs. Only when
-    /// no short plan exists does the 10,000-node search run. A board with
-    /// no legal pours at all is dead immediately.
+    /// Pending dead-end search: generation + board snapshot, so a
+    /// result computed for a stale board is dropped, never applied.
+    private var deadEndGeneration = 0
+    private var pendingDeadEndBoard: [TubeState]?
+    private var deadEndWork: DispatchWorkItem?
+
+    /// The dead-end rule: the board is dead when no solution exists
+    /// from it. The cached Magic Pour plan (2,000 nodes) is consulted
+    /// first — a plan means the board is alive and no big search
+    /// runs. Only when no short plan exists does the 10,000-node
+    /// search run, OFF the main thread (r2 review D7: it used to run
+    /// synchronously per pour). Only a PROVEN dead board lights
+    /// "Stuck!": budget exhaustion is not proof (false-Stuck! risk).
+    /// The banner may land a beat after the pour; the board itself
+    /// never waits.
     private func refreshDeadEnd() {
+        deadEndGeneration += 1
+        deadEndWork?.cancel()
+        deadEndWork = nil
+        pendingDeadEndBoard = nil
         guard !won, !isSolved(tubes) else { deadEnd = false; return }
         if plannedMagicPour() != nil { deadEnd = false; return }
-        // Only a PROVEN dead board lights "Stuck!": budget exhaustion
-        // on a dense mid-run board is not proof (false-Stuck! risk).
+        let snapshot = tubes
+        let generation = deadEndGeneration
+        pendingDeadEndBoard = snapshot
+        let work = DispatchWorkItem { [weak self] in
+            let proven: Bool
+            if case .provenDead = magicPourSearch(
+                snapshot, nodeLimit: Self.deadEndNodeLimit, depthLimit: 128) {
+                proven = true
+            } else {
+                proven = false
+            }
+            DispatchQueue.main.async {
+                guard let self, self.deadEndGeneration == generation,
+                      self.tubes == snapshot else { return }
+                self.pendingDeadEndBoard = nil
+                self.deadEndWork = nil
+                self.deadEnd = proven
+            }
+        }
+        deadEndWork = work
+        DispatchQueue.global(qos: .userInitiated).async(execute: work)
+    }
+
+    /// Resolve any pending dead-end search synchronously. For tests
+    /// (and any caller that must know NOW): cancels the background
+    /// work and computes the same verdict on the spot.
+    func flushDeadEndCheck() {
+        guard let snapshot = pendingDeadEndBoard else { return }
+        deadEndWork?.cancel()
+        deadEndWork = nil
+        pendingDeadEndBoard = nil
+        deadEndGeneration += 1
+        guard tubes == snapshot, !won, !isSolved(tubes) else {
+            deadEnd = false
+            return
+        }
         if case .provenDead = magicPourSearch(
-            tubes, nodeLimit: Self.deadEndNodeLimit, depthLimit: 128) {
+            snapshot, nodeLimit: Self.deadEndNodeLimit, depthLimit: 128) {
             deadEnd = true
         } else {
             deadEnd = false
