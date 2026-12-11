@@ -485,13 +485,14 @@ final class BottleNode: SKNode {
         let totalUnits = merged.reduce(0) { $0 + $1.units }
         // Empty bottles read as EMPTY glass (r4 reviews: the 0.30
         // warm-green fill read grey-green and occupied at
-        // thumbnail). Near-clear tint so the cabinet shows
-        // through; edges, base band and streaks carry the vessel.
+        // thumbnail). r5 review: 0.06 overshot — ΔL 11/255 vs the
+        // recess made 2 of 5 level-1 vessels vanish at thumbnail.
+        // 0.13 keeps the vessel present without reading occupied.
         glassNode.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
-            .withAlphaComponent(totalUnits > 0.01 ? 0.10 : 0.06)
-        // Empty: streaks fade too, so no grey bars read as contents.
+            .withAlphaComponent(totalUnits > 0.01 ? 0.10 : 0.13)
+        // Empty: streaks soften but still carry the vessel outline.
         for streak in glassStreaks {
-            streak.node.alpha = totalUnits > 0.01 ? 1 : 0.45
+            streak.node.alpha = totalUnits > 0.01 ? 1 : 0.65
         }
         let surfaceY = LiquidRenderer.inset(for: tubeW) + totalUnits * segH
         liquidLayer.removeAllChildren()

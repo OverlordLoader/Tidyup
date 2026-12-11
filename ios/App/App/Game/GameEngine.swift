@@ -57,6 +57,12 @@ final class GameEngine: ObservableObject {
     /// in the window right after a pour). Stock debits only when
     /// a suggestion lands on the unchanged board.
     @Published private(set) var hintResolving: Bool = false
+    /// A Magic Pour tap latched while the off-main plan search for
+    /// the current board is still running (r5 review N1: the tap
+    /// used to click, haptic, and silently do nothing). The cell
+    /// shows a spinner; the pour applies — and stock debits —
+    /// only when the search lands with a plan for this board.
+    @Published private(set) var magicTapPending: Bool = false
 
     /// One serial queue for all solver work (dead-end, shuffle
     /// certification): searches never pile up concurrently on the
@@ -252,12 +258,66 @@ final class GameEngine: ObservableObject {
         onEvent?(.stateRestored)
     }
 
+    /// Tap entry point with feedback: applies at once when the
+    /// plan cache is warm; latches the tap while the off-main
+    /// search for this board runs and applies (debiting only
+    /// then) when it lands; reports unavailable through the
+    /// completion instead of silently doing nothing (r5 N1).
+    /// Completion true = poured, false = no plan / board moved on.
+    func requestMagicPour(authorize: @escaping () -> Bool = { true },
+                          completion: @escaping (Bool) -> Void = { _ in }) {
+        guard !busy, !won, !magicTapPending else { completion(false); return }
+        if let cache = magicCache, cache.board == tubes {
+            guard let plan = cache.result else { completion(false); return }
+            completion(applyMagicPour(plan: plan, authorize: authorize))
+            return
+        }
+        pendingMagicPour = (tubes, authorize, completion)
+        magicTapPending = true
+        // No search in flight for this board (e.g. cache cleared
+        // without a refresh): start one so the latch resolves.
+        if pendingDeadEndBoard != tubes { refreshDeadEnd() }
+    }
+
+    private var pendingMagicPour: (board: [TubeState],
+                                   authorize: () -> Bool,
+                                   completion: (Bool) -> Void)?
+
+    /// Resolve a latched Magic Pour tap once the plan for its
+    /// board is known. A board change drops the latch silently
+    /// (the player moved on); a landed no-plan verdict reports
+    /// through the completion so the tap always answers.
+    private func resolvePendingMagicPour() {
+        guard let pending = pendingMagicPour else { return }
+        guard pending.board == tubes else {
+            pendingMagicPour = nil
+            magicTapPending = false
+            return
+        }
+        guard let cache = magicCache, cache.board == tubes else { return }
+        pendingMagicPour = nil
+        magicTapPending = false
+        guard let plan = cache.result, !busy, !won else {
+            pending.completion(false)
+            return
+        }
+        pending.completion(applyMagicPour(plan: plan,
+                                          authorize: pending.authorize))
+    }
+
     /// Complete a tube using a certified legal prefix, never by replacing
     /// liquid. Authorization (inventory debit) happens only after a valid plan.
     /// Undo restores the board, but does not refund a spent consumable.
     @discardableResult
     func magicPour(authorize: () -> Bool = { true }) -> Bool {
-        guard !busy, !won, let plan = cachedMagicPour(), authorize() else { return false }
+        guard !busy, !won, let plan = cachedMagicPour() else { return false }
+        return applyMagicPour(plan: plan, authorize: authorize)
+    }
+
+    @discardableResult
+    private func applyMagicPour(plan: MagicPourPlan,
+                                authorize: () -> Bool) -> Bool {
+        guard authorize() else { return false }
         let result = plan.tubes
         let completed = result.indices.filter { result[$0].isComplete && !tubes[$0].isComplete }
         history.append(TurnSnapshot(tubes: tubes, moves: moves))
@@ -283,37 +343,6 @@ final class GameEngine: ObservableObject {
     }
 
     // MARK: - Boosters (Package C, MATCH 7)
-
-    /// What the Hint booster would suggest right now, without spending
-    /// anything. Forward: the solver's first move, naming color and
-    /// destination. Dead-ended: how many moves to undo to reach a solvable
-    /// board again. Nil when the board is solved or no way back exists.
-    func hintSuggestion() -> HintSuggestion? {
-        guard !isSolved(tubes) else { return nil }
-        // Forward hint from the cached Magic Pour plan (2,000-node
-        // budget, already computed for canMagicPour) — the old code
-        // ran a fresh 10,000-node search on the main thread before
-        // the capped history walk (r2 review).
-        if let plan = plannedMagicPour(), let first = plan.moves.first {
-            let text = "Pour \(ColorCatalog.name(for: first.color)) onto tube \(first.to + 1)"
-            return HintSuggestion(move: first, undoSteps: 0, text: text)
-        }
-        // No forward solution: walk the undo history for the nearest
-        // solvable board. A hint that points backwards is the way out.
-        // Bounded (other-guys review): at most 10 boards at the
-        // 2,000-node Magic Pour budget — the old walk ran a 10,000-node
-        // search per history entry synchronously on the main thread
-        // (30 searches at move 30 of Level 100 = a freeze).
-        guard !history.isEmpty else { return nil }
-        for steps in 1...min(history.count, 10) {
-            let board = history[history.count - steps].tubes
-            if magicPourSolution(board, nodeLimit: 2_000) != nil {
-                let text = "Undo \(steps) move\(steps == 1 ? "" : "s") to get unstuck"
-                return HintSuggestion(move: nil, undoSteps: steps, text: text)
-            }
-        }
-        return nil
-    }
 
     private var hintGeneration = 0
     private var pendingHint: (generation: Int, snapshot: [TubeState],
@@ -576,6 +605,12 @@ final class GameEngine: ObservableObject {
         // Any board change invalidates a pending shuffle
         // certification for the previous board.
         cancelPendingShuffle()
+        // A latched Magic Pour for a board the player has moved
+        // on from drops silently (no debit, no stale apply).
+        if let pending = pendingMagicPour, pending.board != tubes {
+            pendingMagicPour = nil
+            magicTapPending = false
+        }
         deadEndGeneration += 1
         deadEndWork?.cancel()
         deadEndWork = nil
@@ -588,11 +623,17 @@ final class GameEngine: ObservableObject {
         guard !won, !isSolved(tubes) else {
             deadEnd = false
             magicPlanAvailable = false
+            if let pending = pendingMagicPour {
+                pendingMagicPour = nil
+                magicTapPending = false
+                pending.completion(false)
+            }
             return
         }
         // Cache hit: no search at all, verdict is immediate.
         if let cache = magicCache, cache.board == tubes {
             magicPlanAvailable = cache.result != nil
+            resolvePendingMagicPour()
             if cache.result != nil { deadEnd = false; return }
         }
         let snapshot = tubes
@@ -617,6 +658,7 @@ final class GameEngine: ObservableObject {
                 self.magicCache = (snapshot, plan)
                 self.magicPlanAvailable = plan != nil
                 self.deadEnd = proven
+                self.resolvePendingMagicPour()
             }
         }
         deadEndWork = work
@@ -647,10 +689,13 @@ final class GameEngine: ObservableObject {
         } else {
             deadEnd = false
         }
+        resolvePendingMagicPour()
     }
 
     func restart() {
         guard !busy else { return }
+        pendingMagicPour = nil
+        magicTapPending = false
         // STREAK RULE (see MetaStore): restarting before winning ends the
         // current win streak. Restart stays free — no hearts, no cost.
         // Restarting after a win (Replay) does not touch the streak.

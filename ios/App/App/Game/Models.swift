@@ -294,7 +294,7 @@ struct BoardLayout {
 /// the sign hid behind top-row necks and ~59% of the plaque behind
 /// the bottom row. They now live in the one band that is clear of
 /// every bottle silhouette on a two-shelf board — between the
-/// bottom row's mouths and the top shelf's plank (25pt at dense
+/// bottom row's mouths and the top shelf's plank (23pt at dense
 /// geometry) — side by side, lettered, present from level 1 in
 /// aged form (restoration gilds them; it no longer conjures the
 /// apothecary identity only after 55-75 levels). Garland leaves
@@ -303,20 +303,65 @@ struct BoardLayout {
 struct CabinetOrnaments {
     let signRect: CGRect
     let plaqueRect: CGRect
+    let corkRackRect: CGRect
+    let herbRects: [CGRect]
     let garlandLeafCenters: [CGPoint]
-    static let garlandLeafSize = CGSize(width: 13, height: 19)
+    static let garlandLeafSize = CGSize(width: 11, height: 16)
 
-    /// Bottle silhouette as body + neck rects (the shoulder dome is
-    /// inside the body rect's top corners, so this is conservative).
+    /// Bottle silhouette as body + sampled shoulder slices + neck.
+    /// The shoulder is the BottleNode quadratic dome (control at
+    /// the body wall just below the neck base); each slice uses
+    /// the curve's widest x in that slice, so the proxy covers the
+    /// drawn glass (r5 review: the old body+neck proxy omitted
+    /// the dome bulge and its comment claimed the opposite).
     static func silhouetteRects(layout: BoardLayout) -> [CGRect] {
         let w = layout.width
         let tubeH = layout.segmentHeight * CGFloat(tubeCapacity) + 30
         let neckBase = tubeH - 16
         let shoulder = neckBase - w * 0.34
-        return layout.positions.flatMap { p in
-            [CGRect(x: p.x - w / 2, y: p.y, width: w, height: shoulder),
-             CGRect(x: p.x - w * 0.26, y: p.y + shoulder,
-                    width: w * 0.52, height: tubeH - shoulder)]
+        // Quadratic shoulder: P0 (w/2, shoulder), control
+        // (w/2, neckBase - 0.04w), P1 (0.26w, neckBase).
+        func shoulderHalfWidth(atY y: CGFloat) -> CGFloat {
+            // Invert y(t) numerically; x(t) is monotonic in t.
+            var lo: CGFloat = 0, hi: CGFloat = 1
+            for _ in 0..<24 {
+                let t = (lo + hi) / 2
+                let yy = (1 - t) * (1 - t) * shoulder
+                    + 2 * (1 - t) * t * (neckBase - w * 0.04)
+                    + t * t * neckBase
+                if yy < y { lo = t } else { hi = t }
+            }
+            let t = (lo + hi) / 2
+            return (1 - t) * (1 - t) * (w / 2)
+                + 2 * (1 - t) * t * (w / 2)
+                + t * t * (w * 0.26)
+        }
+        let slices = 4
+        let sliceH = (neckBase - shoulder) / CGFloat(slices)
+        return layout.positions.flatMap { p -> [CGRect] in
+            var rects = [CGRect(x: p.x - w / 2, y: p.y,
+                                width: w, height: shoulder)]
+            for i in 0..<slices {
+                let y0 = shoulder + CGFloat(i) * sliceH
+                // Widest at the slice bottom (curve narrows upward).
+                let half = shoulderHalfWidth(atY: y0)
+                rects.append(CGRect(x: p.x - half, y: p.y + y0,
+                                    width: half * 2, height: sliceH))
+            }
+            rects.append(CGRect(x: p.x - w * 0.26, y: p.y + neckBase,
+                                width: w * 0.52, height: tubeH - neckBase))
+            return rects
+        }
+    }
+
+    /// Herb bundle extents in the side margin strips (drawn in
+    /// BoardScene.buildBackdropDressing at these rects; r5 review:
+    /// bundles beside the lanterns crowded outer shoulders and
+    /// were outside the clearance test).
+    static func herbRects(playRect pr: CGRect) -> [CGRect] {
+        let topY = pr.maxY - 30
+        return [pr.minX + 1, pr.maxX - 16].map { x in
+            CGRect(x: x, y: topY - 62, width: 15, height: 53)
         }
     }
 
@@ -349,8 +394,14 @@ struct CabinetOrnaments {
         let sign = CGRect(x: startX, y: y, width: signW, height: height)
         let plaque = CGRect(x: startX + signW + gap, y: y,
                             width: plaqueW, height: height)
+        // Cork rack in the band's right margin, height capped to
+        // the band so it intersects neither row (r5 review).
+        let rackH = min(32, band.height)
+        let rack = CGRect(x: pr.maxX - 48, y: band.midY - rackH / 2,
+                          width: 36, height: rackH)
         // Garland leaves only where they clear every neck: midpoints
-        // between top-row centres, plus the two cabinet corners.
+        // between top-row centres, raised toward the neck where
+        // the shoulder has narrowed.
         let topY = board.positions.map(\.y).max() ?? pr.minY
         let topCenters = board.positions
             .filter { abs($0.y - topY) < 1 }.map(\.x).sorted()
@@ -358,9 +409,11 @@ struct CabinetOrnaments {
         for pair in zip(topCenters, topCenters.dropFirst()) {
             leafXs.append((pair.0 + pair.1) / 2)
         }
-        let leafY = topY + tubeH - 10
+        let leafY = topY + tubeH - 6
         let leaves = leafXs.sorted().map { CGPoint(x: $0, y: leafY) }
         return CabinetOrnaments(signRect: sign, plaqueRect: plaque,
+                                corkRackRect: rack,
+                                herbRects: herbRects(playRect: pr),
                                 garlandLeafCenters: leaves)
     }
 }

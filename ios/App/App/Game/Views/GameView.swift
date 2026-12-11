@@ -135,7 +135,14 @@ struct GameView: View {
                     s.scaleMode = .resizeFill
                     s.reduceMotion = reduceMotion
                     s.playRect = playRect(for: geo.size, insets: geo.safeAreaInsets)
+                    s.safeAreaLeadingInset = geo.safeAreaInsets.leading
                     s.restoredPieceCount = restoredPieceCountNow
+                    s.restorationCountProvider = { [progress] in
+                        CabinetRestoration.restoredPieces(
+                            completedLevels: CabinetRestoration.completedLevels(
+                                stars: progress.stars, unlocked: progress.unlocked,
+                                totalLevels: LevelGenerator.totalLevels)).count
+                    }
                     engine.onEvent = { [weak s] event in s?.handle(event) }
                     scene = s
                 }
@@ -143,8 +150,9 @@ struct GameView: View {
             .onChange(of: geo.size) { _, newSize in
                 scene?.updatePlayRect(playRect(for: newSize, insets: geo.safeAreaInsets))
             }
-            .onChange(of: geo.safeAreaInsets) { _, _ in
-                scene?.updatePlayRect(playRect(for: geo.size, insets: geo.safeAreaInsets))
+            .onChange(of: geo.safeAreaInsets) { _, insets in
+                scene?.safeAreaLeadingInset = insets.leading
+                scene?.updatePlayRect(playRect(for: geo.size, insets: insets))
             }
             // Dismissing the duplicate note releases its reserved
             // strip; the cabinet grows back to full height.
@@ -189,7 +197,7 @@ struct GameView: View {
                     AdsManager.shared.showRewarded { earned in
                         if earned {
                             if store.grantRewardedBooster() {
-                                engine.magicPour(authorize: { store.consumeBooster() })
+                                requestMagicPour()
                             }
                         } else {
                             store.lastError = "No reward was earned. The ad may be unavailable; you can keep playing and try again later."
@@ -375,10 +383,22 @@ struct GameView: View {
             } else { showBoosterShop = true }
         case .magicPour:
             if store.magicPourCount > 0 {
-                engine.magicPour(authorize: { store.consumeBooster() })
+                requestMagicPour()
             } else if engine.canMagicPour {
                 if store.removeAds { showBoosterShop = true }
                 else { showMagicAdOffer = true }
+            }
+        }
+    }
+
+    /// Magic Pour tap: latched by the engine while the plan
+    /// search runs, applied + debited only when it lands, and
+    /// always answered — a tap never silently does nothing
+    /// (r5 review N1).
+    private func requestMagicPour() {
+        engine.requestMagicPour(authorize: { store.consumeBooster() }) { applied in
+            if !applied {
+                store.lastError = "No Magic Pour available for this board yet. Try a pour first — Magic Pour can't help here."
             }
         }
     }

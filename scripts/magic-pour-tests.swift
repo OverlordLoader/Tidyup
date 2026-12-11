@@ -159,6 +159,32 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(inventory == 1, "Undo must not recreate a consumed booster")
         check(engine.magicPour(authorize: charge), "Second use after undo is charged again")
         check(inventory == 0 && charges == 2, "No inventory duplication")
+        // Magic Pour tap latch (r5 review N1): a tap while the
+        // plan search is still running must not silently no-op —
+        // it applies and debits when the search lands, and a
+        // no-plan verdict answers through the completion.
+        engine.setBusy(false)
+        engine.undo() // back to the fresh board; cache now stale
+        var latchCharges = 0
+        var latchResult: Bool?
+        engine.requestMagicPour(authorize: { latchCharges += 1; return true }) {
+            latchResult = $0
+        }
+        check(engine.magicTapPending && latchCharges == 0 && latchResult == nil,
+              "Magic Pour tap latches while the search runs, no debit yet")
+        engine.flushDeadEndCheck()
+        check(latchResult == true && latchCharges == 1 && !engine.magicTapPending,
+              "Latched Magic Pour applies and debits once on landing")
+        engine.setBusy(false)
+        engine.undo()
+        engine.flushDeadEndCheck() // warm cache for the fresh board
+        var warmResult: Bool?
+        engine.requestMagicPour(authorize: { latchCharges += 1; return true }) {
+            warmResult = $0
+        }
+        check(warmResult == true && latchCharges == 2,
+              "Warm-cache Magic Pour applies at once")
+        engine.setBusy(false)
         let resumed = GameEngine(levelIndex: 0, progress: ProgressStore(defaults: defaults))
         check(resumed.tubes == engine.tubes && resumed.moves == engine.moves, "Relaunch restores board/moves")
         resumed.undo()
@@ -327,22 +353,21 @@ enum Haptics { static func tap() {}; static func complete() {} }
             return true
         }
         pkgEngine.restart()
-        guard let suggestion = pkgEngine.hintSuggestion(),
-              let hinted = suggestion.move else {
+        // Production hint path only (r5 review N3: the dead
+        // synchronous copy the tests used to assert against is
+        // deleted; useHint + flushHint is what the app runs).
+        check(pkgEngine.useHint(authorize: hintCharge), "Hint search starts off-main")
+        check(hintCharges == 0, "No hint debit before the suggestion lands")
+        pkgEngine.flushHint()
+        guard let hinted = pkgEngine.hintMove else {
             preconditionFailure("Level 0 must have a hint")
         }
-        check(suggestion.undoSteps == 0, "A solvable board hints forward, never backwards")
         check(legalPour(tubes: pkgEngine.tubes, from: hinted.from, to: hinted.to) == hinted,
               "The hinted pour is legal")
-        check(suggestion.text == "Pour \(ColorCatalog.name(for: hinted.color)) onto tube \(hinted.to + 1)",
+        check(pkgEngine.hintText == "Pour \(ColorCatalog.name(for: hinted.color)) onto tube \(hinted.to + 1)",
               "Hint names the color and the destination")
-        check(pkgEngine.useHint(authorize: hintCharge), "Hint search starts off-main")
-        pkgEngine.flushHint()
-        check(hintCharges == 1, "Hint spends from stock only when it lands")
         check(hintCharges == 1 && hintStock == 1 && pkgEngine.hintsUsed == 1,
-              "Exactly one hint debit")
-        check(pkgEngine.hintMove == hinted && pkgEngine.hintText == suggestion.text,
-              "Hint state is set for the view and the scene glow")
+              "Exactly one hint debit, on landing")
         pkgEngine.clearHint()
         check(pkgEngine.hintMove == nil && pkgEngine.hintText == nil, "Dismissing the hint clears it")
         guard let solution0 = magicPourSolution(pkgEngine.tubes) else {
@@ -456,14 +481,18 @@ enum Haptics { static func tap() {}; static func complete() {} }
         }
         deadEngine.flushDeadEndCheck()
         check(deadEngine.deadEnd, "The witness board is dead once the off-main check resolves")
-        guard let backHint = deadEngine.hintSuggestion() else {
+        check(deadEngine.useHint(), "Dead-board hint search starts")
+        deadEngine.flushHint()
+        guard let backText = deadEngine.hintText,
+              backText.hasPrefix("Undo "),
+              let backSteps = Int(backText.split(separator: " ")[1]) else {
             preconditionFailure("A dead board must hint backwards")
         }
-        check(backHint.move == nil && backHint.undoSteps >= 1,
+        check(deadEngine.hintMove == nil && backSteps >= 1,
               "Hint points backwards on a dead board")
-        check(backHint.text == "Undo \(backHint.undoSteps) move\(backHint.undoSteps == 1 ? "" : "s") to get unstuck",
+        check(backText == "Undo \(backSteps) move\(backSteps == 1 ? "" : "s") to get unstuck",
               "Hint names the undo distance")
-        deadEngine.undo(count: backHint.undoSteps)
+        deadEngine.undo(count: backSteps)
         deadEngine.flushDeadEndCheck()
         check(!deadEngine.deadEnd, "Undoing out of a dead board clears the banner state")
         deadEngine.restart()
@@ -534,11 +563,16 @@ enum Haptics { static func tap() {}; static func complete() {} }
                     let ornaments = CabinetOrnaments.layout(
                         playRect: playRect, board: layout)
                     let silhouettes = CabinetOrnaments.silhouetteRects(layout: layout)
-                    var ornamentRects = [ornaments.signRect, ornaments.plaqueRect]
+                    // Clearance incl. cork rack + herb bundles
+                    // (r5 review N4); garland proxy covers the drawn
+                    // leaf pair (centres ±3.6, 11x16 leaves) + margin.
+                    var ornamentRects = [ornaments.signRect, ornaments.plaqueRect,
+                                         ornaments.corkRackRect]
+                    ornamentRects += ornaments.herbRects
                     for center in ornaments.garlandLeafCenters {
                         ornamentRects.append(CGRect(
-                            x: center.x - 12, y: center.y - 10,
-                            width: 24, height: 20))
+                            x: center.x - 10, y: center.y - 9,
+                            width: 20, height: 18))
                     }
                     for ornament in ornamentRects {
                         for silhouette in silhouettes {

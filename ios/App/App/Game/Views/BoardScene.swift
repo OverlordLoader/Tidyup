@@ -41,6 +41,24 @@ final class BoardScene: SKScene {
     /// 6 garland, 7 glass doors, 8 brass plaque, 9 sign, 10 master.
     var restoredPieceCount: Int = 0
 
+    /// Leading safe-area inset (Dynamic Island strip) in scene
+    /// points. The cabinet frame reclaims the strip, but readable
+    /// progress marks must not sit under the sensor housing
+    /// (r5 review: pip column at pr.minX + 7).
+    var safeAreaLeadingInset: CGFloat = 0 {
+        didSet {
+            guard safeAreaLeadingInset != oldValue, view != nil else { return }
+            if animating { needsLayout = true } else { rebuildScene() }
+        }
+    }
+
+    /// Live restoration count from persisted progress. The win
+    /// event reaches the scene synchronously, before SwiftUI's
+    /// onChange updates restoredPieceCount — pulling the count at
+    /// rebuild time is what puts the payoff ahead of the overlay
+    /// in reduce motion too (r5 review N2).
+    var restorationCountProvider: (() -> Int)?
+
     private func hasPiece(_ index: Int) -> Bool { restoredPieceCount > index }
 
     /// Rebuild after restoration progress changes (win / replay),
@@ -68,6 +86,9 @@ final class BoardScene: SKScene {
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     override func didMove(to view: SKView) {
+        // Re-presentation mid-celebration must not removeAllActions
+        // the pending overlay wait (r5 review residual).
+        if animating { needsLayout = true; return }
         rebuildScene()
     }
 
@@ -129,7 +150,9 @@ final class BoardScene: SKScene {
         // Restoration warms the cabinet interior itself, not just
         // edge chrome (r4 review: central 70% pixel-identical
         // 0/10 -> 10/10 made the payoff thin).
-        light.alpha = 0.22 + 0.018 * CGFloat(restoredPieceCount)
+        // Base level raised (r5 review: level-1 frame was a dark
+        // box at thumbnail); restoration still warms it further.
+        light.alpha = 0.34 + 0.012 * CGFloat(restoredPieceCount)
         light.position = CGPoint(x: size.width / 2, y: size.height * 0.92)
         light.zPosition = -9
         addChild(light)
@@ -137,14 +160,14 @@ final class BoardScene: SKScene {
         // Vignette: darken the top and bottom edges so the board sits forward.
         let topShade = SKSpriteNode(
             texture: NodeTextures.verticalGradient(
-                top: UIColor.black.withAlphaComponent(0.28), bottom: .clear),
+                top: UIColor.black.withAlphaComponent(0.18), bottom: .clear),
             size: CGSize(width: size.width, height: size.height * 0.22))
         topShade.position = CGPoint(x: size.width / 2, y: size.height - size.height * 0.11)
         topShade.zPosition = -9
         addChild(topShade)
         let bottomShade = SKSpriteNode(
             texture: NodeTextures.verticalGradient(
-                top: .clear, bottom: UIColor.black.withAlphaComponent(0.28)),
+                top: .clear, bottom: UIColor.black.withAlphaComponent(0.18)),
             size: CGSize(width: size.width, height: size.height * 0.22))
         bottomShade.position = CGPoint(x: size.width / 2, y: size.height * 0.11)
         bottomShade.zPosition = -9
@@ -166,15 +189,16 @@ final class BoardScene: SKScene {
             let cornerX = side < 0 ? rect.minX + 44 : rect.maxX - 44
             let topY = rect.maxY - 30
             // Lanterns hang from level 1 (apothecary identity is
-            // not gated behind 5 levels, r4 review); restoration
-            // piece 3 lights them — halo + bright core.
-            if true {
+            // not gated behind 5 levels, r4 review) and glow dimly
+            // from the start (r5 review: unlit sockets read as
+            // fixtures, not lanterns); restoration piece 3 brings
+            // them to full halo + bright core.
             // Lantern glow halo.
             let halo = SKSpriteNode(texture: NodeTextures.glow,
                                     color: UIColor(hex: theme.warmLight),
                                     size: CGSize(width: 160, height: 160))
             halo.colorBlendFactor = 1
-            halo.alpha = hasPiece(2) ? 0.34 : 0
+            halo.alpha = hasPiece(2) ? 0.34 : 0.16
             halo.position = CGPoint(x: cornerX, y: topY - 16)
             halo.zPosition = -8.5
             addChild(halo)
@@ -196,36 +220,37 @@ final class BoardScene: SKScene {
                                     color: UIColor(hex: theme.warmLight),
                                     size: CGSize(width: 20, height: 26))
             core.colorBlendFactor = 1
-            core.alpha = hasPiece(2) ? 0.95 : 0.28
+            core.alpha = hasPiece(2) ? 0.95 : 0.58
             core.position = CGPoint(x: cornerX, y: topY - 22)
             core.zPosition = -8.4
             addChild(core)
-            }
             // Herb bundle (restoration piece 2): absent until earned.
             if hasPiece(1) {
-            // Dried-herb bundle beside the lantern: tied stems fanning
-            // down with sage leaf ellipses.
-            let herbX = cornerX + side * 26
+            // Dried-herb bundle in the side margin strip, clear of
+            // every bottle silhouette (r5 review: bundles beside
+            // the lanterns crowded the outer top-row shoulders;
+            // CabinetOrnaments.herbRects is the tested extent).
+            let herbX = side < 0 ? rect.minX + 8.5 : rect.maxX - 8.5
             for i in -2...2 {
                 let stem = SKSpriteNode(
                     color: UIColor(hex: theme.sage).withAlphaComponent(0.55),
                     size: CGSize(width: 2, height: 44))
-                stem.position = CGPoint(x: herbX + CGFloat(i) * 4,
+                stem.position = CGPoint(x: herbX + CGFloat(i) * 2.2,
                                         y: topY - 34)
-                stem.zRotation = CGFloat(i) * 0.10
+                stem.zRotation = CGFloat(i) * 0.08
                 stem.zPosition = -8.5
                 addChild(stem)
-                let leaf = SKShapeNode(ellipseOf: CGSize(width: 7, height: 12))
+                let leaf = SKShapeNode(ellipseOf: CGSize(width: 5.5, height: 10))
                 leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.65)
                 leaf.strokeColor = .clear
-                leaf.position = CGPoint(x: herbX + CGFloat(i) * 7,
+                leaf.position = CGPoint(x: herbX + CGFloat(i) * 3.2,
                                         y: topY - 52 - abs(CGFloat(i)) * 3)
                 leaf.zRotation = CGFloat(i) * 0.22
                 leaf.zPosition = -8.5
                 addChild(leaf)
             }
             let tie = SKSpriteNode(color: UIColor(hex: theme.corkDark),
-                                   size: CGSize(width: 14, height: 5))
+                                   size: CGSize(width: 12, height: 5))
             tie.position = CGPoint(x: herbX, y: topY - 14)
             tie.zPosition = -8.4
             addChild(tie)
@@ -465,33 +490,15 @@ final class BoardScene: SKScene {
                 knob.zPosition = -2.4
                 addChild(knob)
             }
-            // Restoration pips: a vertical brass column down the
-            // left stile (r2 review: cornice pips sat behind the
-            // top-row bottle necks at dense levels). The stile is
-            // clear of every bottle, so progress reads in-frame.
+            // Restoration pips: a horizontal brass row on the base
+            // rail, starting clear of the leading safe-area strip
+            // (r5 review: the old left-stile column sat at
+            // pr.minX + 7, inside the 62pt Dynamic Island inset —
+            // the sensor housing ate the middle of the column on
+            // glass). The base rail is below every bottle and shelf
+            // plank at every density, so no pip hides behind either.
             let pipCount = CabinetRestoration.pieces.count
-            // Two shelves: split the column around the top shelf's
-            // plank so no pip hides behind it (r3 review: 8 gold +
-            // 1 grey readable at 9/10). One shelf: centred column
-            // already clears the single plank.
-            var pipYs: [CGFloat] = []
-            if rows.count > 1 {
-                let shelfY: CGFloat = topPlankTop
-                for i in 0..<pipCount {
-                    if i < 5 {
-                        pipYs.append(shelfY + 14 + CGFloat(4 - i) * 17)
-                    } else {
-                        pipYs.append(shelfY - 22 - CGFloat(i - 5) * 17)
-                    }
-                }
-            } else {
-                let pipSpacing: CGFloat = min(18, frameH / CGFloat(pipCount + 1))
-                let pipTopY: CGFloat = frameMidY
-                    + pipSpacing * CGFloat(pipCount - 1) / 2
-                for i in 0..<pipCount {
-                    pipYs.append(pipTopY - CGFloat(i) * pipSpacing)
-                }
-            }
+            let pipStartX = pr.minX + safeAreaLeadingInset + 12
             for i in 0..<pipCount {
                 let pip = SKShapeNode(circleOfRadius: 4.5)
                 let restored = i < restoredPieceCount
@@ -502,7 +509,8 @@ final class BoardScene: SKScene {
                     ? UIColor(hex: theme.brassDark)
                     : UIColor(white: 1, alpha: 0.10)
                 pip.lineWidth = 1
-                pip.position = CGPoint(x: pr.minX + 7, y: pipYs[i])
+                pip.position = CGPoint(x: pipStartX + CGFloat(i) * 17,
+                                       y: frameBottom + 6)
                 pip.zPosition = -2.3
                 addChild(pip)
             }
@@ -602,9 +610,16 @@ final class BoardScene: SKScene {
         // two-shelf boards (the old bottom-right spot overlapped the
         // last bottom bottle at dense levels).
         if hasPiece(4) {
-            let rackX = pr.maxX - 30
-            let rackY = ornaments.signRect.midY
-            let rack = SKShapeNode(rect: CGRect(x: -18, y: -16, width: 36, height: 32),
+            // Rect from CabinetOrnaments: height capped to the
+            // clear band (the old fixed 32pt rack in a 23pt band
+            // intersected both rows at dense geometry, r5 review).
+            let rackRect = ornaments.corkRackRect
+            let rackX = rackRect.midX
+            let rackY = rackRect.midY
+            let rack = SKShapeNode(rect: CGRect(x: -rackRect.width / 2,
+                                                y: -rackRect.height / 2,
+                                                width: rackRect.width,
+                                                height: rackRect.height),
                                    cornerRadius: 4)
             rack.fillColor = UIColor(hex: theme.darkWalnut).withAlphaComponent(0.85)
             rack.strokeColor = UIColor(hex: theme.honeyOak).withAlphaComponent(0.6)
@@ -614,12 +629,12 @@ final class BoardScene: SKScene {
             addChild(rack)
             for row in 0..<2 {
                 for col in 0..<3 {
-                    let cork = SKShapeNode(circleOfRadius: 4.5)
+                    let cork = SKShapeNode(circleOfRadius: min(4.5, rackRect.height * 0.18))
                     cork.fillColor = UIColor(hex: theme.corkLight)
                     cork.strokeColor = UIColor(hex: theme.corkDark)
                     cork.lineWidth = 1
                     cork.position = CGPoint(x: rackX - 11 + CGFloat(col) * 11,
-                                            y: rackY - 7 + CGFloat(row) * 14)
+                                            y: rackY + (row == 0 ? -1 : 1) * rackRect.height * 0.24)
                     cork.zPosition = -0.8
                     addChild(cork)
                 }
@@ -630,11 +645,11 @@ final class BoardScene: SKScene {
         // old 15-leaf dotted line across the neck band.
         if hasPiece(5) {
             for center in ornaments.garlandLeafCenters {
-                for dx in [CGFloat(-7), CGFloat(7)] {
+                for dx in [CGFloat(-3.6), CGFloat(3.6)] {
                     let leaf = SKShapeNode(ellipseOf: CabinetOrnaments.garlandLeafSize)
                     leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.9)
                     leaf.strokeColor = .clear
-                    leaf.position = CGPoint(x: center.x + dx * 0.6, y: center.y)
+                    leaf.position = CGPoint(x: center.x + dx, y: center.y)
                     leaf.zRotation = dx < 0 ? -0.5 : 0.5
                     leaf.zPosition = -2.2
                     addChild(leaf)
@@ -750,6 +765,14 @@ final class BoardScene: SKScene {
                 // runs only after celebrationFinished(), and the
                 // rebuild is unconditional so the payoff never
                 // depends on needsLayout winning a race.
+                // Pull the live count first: this event arrives
+                // synchronously inside the pour, before SwiftUI's
+                // onChange updates restoredPieceCount, so rebuilding
+                // with the stored count drew the OLD cabinet and the
+                // payoff landed with the overlay (r5 review N2).
+                if let provider = restorationCountProvider {
+                    restoredPieceCount = provider()
+                }
                 needsLayout = false
                 rebuildScene(cancelActions: false)
                 run(.wait(forDuration: 0.8)) { [weak self] in
@@ -938,7 +961,11 @@ final class BoardScene: SKScene {
         run(.sequence([
             .wait(forDuration: 0.8),
             .run { [weak self] in
-                guard let self, self.needsLayout else { return }
+                guard let self else { return }
+                if let provider = self.restorationCountProvider {
+                    self.restoredPieceCount = provider()
+                }
+                guard self.needsLayout else { return }
                 self.needsLayout = false
                 self.rebuildScene(cancelActions: false)
             },

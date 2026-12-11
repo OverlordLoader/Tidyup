@@ -63,8 +63,8 @@ struct CabinetTheme {
     let glassTint: UInt32
 
     static let honeyOak = CabinetTheme(
-        recessTop: 0x35251E,
-        recessBottom: 0x1E130C,
+        recessTop: 0x4A3423,
+        recessBottom: 0x2E1D12,
         walnut: 0x67412B,
         shelfTop: 0xAD7847,
         shelfBottom: 0x7A4E26,

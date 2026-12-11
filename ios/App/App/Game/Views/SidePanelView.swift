@@ -268,7 +268,7 @@ struct GameSidePanel: View {
             case .hint: return isSolved(engine.tubes) || engine.hintResolving
             case .shuffle: return isSolved(engine.tubes)
             case .extraBottle: return engine.extraBottleActive
-            case .magicPour: return !engine.canMagicPour
+            case .magicPour: return !engine.canMagicPour || engine.magicTapPending
             }
         }()
         // The mock labels the spare holder "+ Bottle"; the accessibility
@@ -280,7 +280,8 @@ struct GameSidePanel: View {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 2) {
                     if (kind == .shuffle && engine.shuffleCertifying)
-                        || (kind == .hint && engine.hintResolving) {
+                        || (kind == .hint && engine.hintResolving)
+                        || (kind == .magicPour && engine.magicTapPending) {
                         ProgressView()
                             .tint(ivoryText)
                             .frame(height: compact ? 20 : 28)
