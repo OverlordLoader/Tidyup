@@ -126,7 +126,10 @@ final class BoardScene: SKScene {
         let light = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: theme.warmLight),
                                  size: CGSize(width: size.width * 1.2, height: size.height * 0.9))
         light.colorBlendFactor = 1
-        light.alpha = 0.26
+        // Restoration warms the cabinet interior itself, not just
+        // edge chrome (r4 review: central 70% pixel-identical
+        // 0/10 -> 10/10 made the payoff thin).
+        light.alpha = 0.22 + 0.018 * CGFloat(restoredPieceCount)
         light.position = CGPoint(x: size.width / 2, y: size.height * 0.92)
         light.zPosition = -9
         addChild(light)
@@ -162,14 +165,16 @@ final class BoardScene: SKScene {
         for side in [CGFloat(-1), CGFloat(1)] {
             let cornerX = side < 0 ? rect.minX + 44 : rect.maxX - 44
             let topY = rect.maxY - 30
-            // Lantern (restoration piece 3): absent until earned.
-            if hasPiece(2) {
+            // Lanterns hang from level 1 (apothecary identity is
+            // not gated behind 5 levels, r4 review); restoration
+            // piece 3 lights them — halo + bright core.
+            if true {
             // Lantern glow halo.
             let halo = SKSpriteNode(texture: NodeTextures.glow,
                                     color: UIColor(hex: theme.warmLight),
                                     size: CGSize(width: 160, height: 160))
             halo.colorBlendFactor = 1
-            halo.alpha = 0.34
+            halo.alpha = hasPiece(2) ? 0.34 : 0
             halo.position = CGPoint(x: cornerX, y: topY - 16)
             halo.zPosition = -8.5
             addChild(halo)
@@ -191,7 +196,7 @@ final class BoardScene: SKScene {
                                     color: UIColor(hex: theme.warmLight),
                                     size: CGSize(width: 20, height: 26))
             core.colorBlendFactor = 1
-            core.alpha = 0.95
+            core.alpha = hasPiece(2) ? 0.95 : 0.28
             core.position = CGPoint(x: cornerX, y: topY - 22)
             core.zPosition = -8.4
             addChild(core)
@@ -409,7 +414,6 @@ final class BoardScene: SKScene {
             // derived bottom floated ~30pt above it on sparse
             // boards (r3 review residual).
             let frameBottom = pr.minY + 2
-            _ = bottomPlankBottom
             guard frameTop > frameBottom else { return }
             let frameH = frameTop - frameBottom
             let frameMidY = (frameTop + frameBottom) / 2
@@ -520,24 +524,86 @@ final class BoardScene: SKScene {
                 edge.zPosition = -2.5
                 addChild(edge)
             }
-            buildRestorationPieces(theme: theme, rect: pr,
+            buildRestorationPieces(theme: theme, rect: pr, layout: layout,
                                    frameTop: frameTop, frameBottom: frameBottom,
                                    frameMidY: frameMidY, frameH: frameH)
         }
     }
 
-    /// The restoration pieces that live on the cabinet frame itself
-    /// (r2 review: six pieces were never drawn). Each appears only
-    /// once earned, so the board visibly transforms as the
-    /// collection grows — before/after in the store frame.
+    /// Cabinet ornaments. Sign, plaque and lanterns are present
+    /// from level 1 in aged form — the apothecary identity a new
+    /// player screenshots (r4 reviews: the only thumbnail-surviving
+    /// theme was gated behind 55-75 levels, so first-run was a bare
+    /// dark cabinet). Restoration pieces 8/9 gild them. Placement
+    /// comes from CabinetOrnaments: the clear band between shelves,
+    /// never behind a neck or liquid column at dense levels.
     private func buildRestorationPieces(theme: CabinetTheme, rect pr: CGRect,
+                                        layout: BoardLayout,
                                         frameTop: CGFloat, frameBottom: CGFloat,
                                         frameMidY: CGFloat, frameH: CGFloat) {
-        // Cork Rack (piece 5): a small rack of spare corks in the
-        // bottom-right margin, clear of the bottle row.
+        let ornaments = CabinetOrnaments.layout(playRect: pr, board: layout)
+        // Lettered sign: carved lettering, not brass dots.
+        do {
+            let r = ornaments.signRect
+            let gilded = hasPiece(8)
+            let sign = SKShapeNode(rect: CGRect(x: -r.width / 2, y: -r.height / 2,
+                                                width: r.width, height: r.height),
+                                   cornerRadius: 5)
+            sign.fillColor = UIColor(hex: theme.signTop)
+                .withAlphaComponent(gilded ? 1 : 0.82)
+            sign.strokeColor = UIColor(hex: gilded ? theme.brassLight : theme.brassDark)
+            sign.lineWidth = 2
+            sign.position = CGPoint(x: r.midX, y: r.midY)
+            sign.zPosition = -2.15
+            addChild(sign)
+            let label = SKLabelNode(fontNamed: "Georgia-Bold")
+            label.text = "APOTHECARY"
+            label.fontSize = min(15, r.height * 0.62)
+            label.fontColor = UIColor(hex: gilded ? theme.brassLight : 0xD8BC84)
+            label.verticalAlignmentMode = .center
+            label.horizontalAlignmentMode = .center
+            label.position = sign.position
+            label.zPosition = -2.1
+            addChild(label)
+        }
+        // Engraved plaque beside the sign, same clear band.
+        do {
+            let r = ornaments.plaqueRect
+            let polished = hasPiece(7)
+            let plaque = SKShapeNode(rect: CGRect(x: -r.width / 2, y: -r.height / 2,
+                                                  width: r.width, height: r.height),
+                                     cornerRadius: 5)
+            plaque.fillColor = UIColor(hex: polished ? theme.brassMid : theme.brassDark)
+                .withAlphaComponent(polished ? 1 : 0.75)
+            plaque.strokeColor = UIColor(hex: theme.brassDark)
+            plaque.lineWidth = 2
+            plaque.position = CGPoint(x: r.midX, y: r.midY)
+            plaque.zPosition = -2.15
+            addChild(plaque)
+            let label = SKLabelNode(fontNamed: "Georgia-Bold")
+            label.text = "✦ FINE ELIXIRS ✦"
+            label.fontSize = min(13, r.height * 0.55)
+            label.fontColor = UIColor(hex: polished ? 0x5A3A10 : 0xE7D0A2)
+            label.verticalAlignmentMode = .center
+            label.horizontalAlignmentMode = .center
+            label.position = plaque.position
+            label.zPosition = -2.1
+            addChild(label)
+            for dx in [-(r.width / 2 - 10), r.width / 2 - 10] {
+                let rivet = SKShapeNode(circleOfRadius: 2.5)
+                rivet.fillColor = UIColor(hex: theme.brassDark)
+                rivet.strokeColor = .clear
+                rivet.position = CGPoint(x: r.midX + dx, y: r.midY)
+                rivet.zPosition = -2.1
+                addChild(rivet)
+            }
+        }
+        // Cork Rack (piece 5): in the clear band's right margin on
+        // two-shelf boards (the old bottom-right spot overlapped the
+        // last bottom bottle at dense levels).
         if hasPiece(4) {
-            let rackX = pr.maxX - 34
-            let rackY = frameBottom + 30
+            let rackX = pr.maxX - 30
+            let rackY = ornaments.signRect.midY
             let rack = SKShapeNode(rect: CGRect(x: -18, y: -16, width: 36, height: 32),
                                    cornerRadius: 4)
             rack.fillColor = UIColor(hex: theme.darkWalnut).withAlphaComponent(0.85)
@@ -559,100 +625,20 @@ final class BoardScene: SKScene {
                 }
             }
         }
-        // Garland (piece 6): sage leaves strung across the cornice.
-        // Behind the bottles (z -2.2) and lifted to the cornice
-        // rail, above the liquid and mostly above the necks, so it
-        // reads in the gaps at thumbnail scale instead of as dots
-        // at neck height (r3 review D4; the old comment claimed
-        // "never over a neck", which was true in z-order only).
+        // Garland (piece 6): leaves only in the gaps between
+        // top-row necks (CabinetOrnaments), denser fill than the
+        // old 15-leaf dotted line across the neck band.
         if hasPiece(5) {
-            // Vine line the leaves hang from, so they read as a
-            // garland rather than stray dots.
-            let vine = CGMutablePath()
-            vine.move(to: CGPoint(x: pr.minX + 24, y: frameTop - 4))
-            vine.addQuadCurve(to: CGPoint(x: pr.maxX - 24, y: frameTop - 4),
-                              control: CGPoint(x: pr.midX, y: frameTop - 16))
-            let vineNode = SKShapeNode(path: vine)
-            vineNode.strokeColor = UIColor(hex: theme.sage).withAlphaComponent(0.7)
-            vineNode.lineWidth = 3
-            vineNode.fillColor = .clear
-            vineNode.zPosition = -2.2
-            addChild(vineNode)
-            let leaves = 15
-            for i in 0..<leaves {
-                let t = CGFloat(i) / CGFloat(leaves - 1)
-                let x = pr.minX + 30 + t * (pr.width - 60)
-                let dip = sin(t * .pi) * 6
-                let leaf = SKShapeNode(ellipseOf: CGSize(width: 11, height: 17))
-                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.85)
-                leaf.strokeColor = .clear
-                leaf.position = CGPoint(x: x, y: frameTop - 9 - dip)
-                leaf.zRotation = (t - 0.5) * 1.2
-                leaf.zPosition = -2.2
-                addChild(leaf)
-            }
-        }
-        // Brass Plaque (piece 8): ONE big plaque across the base
-        // rail (~40pt tall, half the cabinet wide) instead of the
-        // old 60x10pt plate — fewer, larger theme elements are
-        // what survives thumbnail scale (r3 review). Behind the
-        // bottles, so on dense boards it reads as a brass band in
-        // the gaps; on sparse boards it is fully visible.
-        if hasPiece(7) {
-            let plaqueW = pr.width * 0.5
-            let plaque = SKShapeNode(
-                rect: CGRect(x: -plaqueW / 2, y: -20, width: plaqueW, height: 40),
-                cornerRadius: 6)
-            plaque.fillColor = UIColor(hex: theme.brassMid)
-            plaque.strokeColor = UIColor(hex: theme.brassDark)
-            plaque.lineWidth = 2
-            plaque.position = CGPoint(x: pr.midX, y: frameBottom + 22)
-            plaque.zPosition = -2.3
-            addChild(plaque)
-            let inner = SKShapeNode(
-                rect: CGRect(x: -plaqueW / 2 + 6, y: -14,
-                             width: plaqueW - 12, height: 28),
-                cornerRadius: 4)
-            inner.fillColor = UIColor(hex: theme.brassLight).withAlphaComponent(0.25)
-            inner.strokeColor = UIColor(hex: theme.brassDark).withAlphaComponent(0.6)
-            inner.lineWidth = 1
-            inner.position = plaque.position
-            inner.zPosition = -2.25
-            addChild(inner)
-            for dx in [-(plaqueW / 2 - 14), plaqueW / 2 - 14] {
-                let rivet = SKShapeNode(circleOfRadius: 3)
-                rivet.fillColor = UIColor(hex: theme.brassDark)
-                rivet.strokeColor = .clear
-                rivet.position = CGPoint(x: pr.midX + dx, y: frameBottom + 22)
-                rivet.zPosition = -2.2
-                addChild(rivet)
-            }
-        }
-        // Apothecary Sign (piece 9): carved sign ON the cornice
-        // rail, off-centre over a bottle gap (dense pitch puts a
-        // gap near 30% of the cabinet width) — centred under the
-        // cornice it sat ~90% hidden behind the middle bottle
-        // (r3 review D4). Bigger, so it reads at thumbnail scale.
-        if hasPiece(8) {
-            let signX = pr.minX + pr.width * 0.30
-            let signY = frameTop - 7
-            let sign = SKShapeNode(rect: CGRect(x: -60, y: -11, width: 120, height: 22),
-                                   cornerRadius: 5)
-            sign.fillColor = UIColor(hex: theme.signTop)
-            sign.strokeColor = UIColor(hex: theme.brassLight)
-            sign.lineWidth = 2
-            sign.position = CGPoint(x: signX, y: signY)
-            sign.zPosition = -2.15
-            addChild(sign)
-            // Brass dots stand in for carved lettering at board
-            // scale (no font dependency in the scene).
-            for dx in [CGFloat(-36), CGFloat(-12), CGFloat(12), CGFloat(36)] {
-                let dot = SKShapeNode(circleOfRadius: 3)
-                dot.fillColor = UIColor(hex: theme.brassLight)
-                dot.strokeColor = .clear
-                dot.position = CGPoint(x: signX + dx, y: signY)
-                dot.zPosition = -2.1
-                addChild(dot)
+            for center in ornaments.garlandLeafCenters {
+                for dx in [CGFloat(-7), CGFloat(7)] {
+                    let leaf = SKShapeNode(ellipseOf: CabinetOrnaments.garlandLeafSize)
+                    leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.9)
+                    leaf.strokeColor = .clear
+                    leaf.position = CGPoint(x: center.x + dx * 0.6, y: center.y)
+                    leaf.zRotation = dx < 0 ? -0.5 : 0.5
+                    leaf.zPosition = -2.2
+                    addChild(leaf)
+                }
             }
         }
         // Master Cabinet (piece 10): gilt edges on both rails and a
@@ -756,13 +742,22 @@ final class BoardScene: SKScene {
                 // Show the restoration rebuild before the overlay
                 // scrim covers it (r3 review R4), even in reduce
                 // motion: rebuild now, overlay after a beat.
-                if needsLayout {
-                    needsLayout = false
-                    rebuildScene(cancelActions: false)
-                }
+                // D-R1 (r4 review): `animating` must stay true across
+                // the whole wait — the old path called done() after
+                // 0.01s, so a rebuildScene() in the 0.79s window
+                // removeAllActions()d the pending celebration and
+                // stranded a won board with no overlay. done() now
+                // runs only after celebrationFinished(), and the
+                // rebuild is unconditional so the payoff never
+                // depends on needsLayout winning a race.
+                needsLayout = false
+                rebuildScene(cancelActions: false)
                 run(.wait(forDuration: 0.8)) { [weak self] in
-                    self?.engine?.celebrationFinished()
+                    guard let self else { return }
+                    self.engine?.celebrationFinished()
+                    self.done()
                 }
+                return
             case .tubeCompleted:
                 SoundManager.shared.play(.complete)
             case .illegal:

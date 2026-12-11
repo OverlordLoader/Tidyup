@@ -52,6 +52,11 @@ final class GameEngine: ObservableObject {
     /// by the off-main dead-end check. `canMagicPour` reads this
     /// instead of searching synchronously in a SwiftUI body.
     @Published private(set) var magicPlanAvailable: Bool = false
+    /// A hint search is running off-main (r4 review D-H1: the
+    /// synchronous hint could run 22,000 nodes on the main thread
+    /// in the window right after a pour). Stock debits only when
+    /// a suggestion lands on the unchanged board.
+    @Published private(set) var hintResolving: Bool = false
 
     /// One serial queue for all solver work (dead-end, shuffle
     /// certification): searches never pile up concurrently on the
@@ -85,6 +90,15 @@ final class GameEngine: ObservableObject {
         let result = magicPourPlan(tubes)
         magicCache = (tubes, result)
         return result
+    }
+
+    /// Cache-only plan for tap paths: a tap must never search
+    /// synchronously (r4 review D-S1 — magicPour() was one
+    /// unguarded caller away from a main-thread search). The
+    /// off-main dead-end check warms the cache after every pour.
+    private func cachedMagicPour() -> MagicPourPlan? {
+        guard let cache = magicCache, cache.board == tubes else { return nil }
+        return cache.result
     }
 
     var canMagicPour: Bool { !busy && !won && magicPlanAvailable }
@@ -243,7 +257,7 @@ final class GameEngine: ObservableObject {
     /// Undo restores the board, but does not refund a spent consumable.
     @discardableResult
     func magicPour(authorize: () -> Bool = { true }) -> Bool {
-        guard !busy, !won, let plan = plannedMagicPour(), authorize() else { return false }
+        guard !busy, !won, let plan = cachedMagicPour(), authorize() else { return false }
         let result = plan.tubes
         let completed = result.indices.filter { result[$0].isComplete && !tubes[$0].isComplete }
         history.append(TurnSnapshot(tubes: tubes, moves: moves))
@@ -301,19 +315,84 @@ final class GameEngine: ObservableObject {
         return nil
     }
 
-    /// Uses one Hint from stock (authorized by the caller, only when a
-    /// suggestion exists — no charge for no advice). Sets the hint text and
-    /// the scene glow; the player still makes the pour themselves.
+    private var hintGeneration = 0
+    private var pendingHint: (generation: Int, snapshot: [TubeState],
+                              historyBoards: [[TubeState]],
+                              authorize: () -> Bool)?
+    private var hintWork: DispatchWorkItem?
+
+    /// Uses one Hint from stock. The search runs OFF the main
+    /// thread on the serial solver queue (r4 review D-H1: up to
+    /// 22,000 nodes synchronously on tap, in the window right
+    /// after a pour, was the worst remaining main-thread hazard).
+    /// Authorization (the stock debit) happens on the main thread
+    /// only when a suggestion lands on the unchanged board — no
+    /// charge for no advice, none for a stale board. Returns true
+    /// when the search started.
     @discardableResult
-    func useHint(authorize: () -> Bool = { true }) -> Bool {
-        guard !busy, !won, let suggestion = hintSuggestion(), authorize() else { return false }
+    func useHint(authorize: @escaping () -> Bool = { true }) -> Bool {
+        guard !busy, !won, !hintResolving, !isSolved(tubes) else { return false }
+        hintGeneration += 1
+        let generation = hintGeneration
+        let snapshot = tubes
+        let historyBoards = history.map(\.tubes)
+        pendingHint = (generation, snapshot, historyBoards, authorize)
+        hintResolving = true
+        let work = DispatchWorkItem { [weak self] in
+            let suggestion = Self.hintSuggestion(board: snapshot,
+                                                 historyBoards: historyBoards)
+            DispatchQueue.main.async {
+                self?.finishHint(suggestion, generation: generation)
+            }
+        }
+        hintWork = work
+        solverQueue.async(execute: work)
+        return true
+    }
+
+    private func finishHint(_ suggestion: HintSuggestion?, generation: Int) {
+        guard let pending = pendingHint, pending.generation == generation else { return }
+        pendingHint = nil
+        hintWork = nil
+        hintResolving = false
+        guard tubes == pending.snapshot, !won,
+              let suggestion, pending.authorize() else { return }
         hintMove = suggestion.move
         hintText = suggestion.text
         hintsUsed += 1
         SoundManager.shared.play(.click)
         Haptics.tap()
         onEvent?(.hintChanged)
-        return true
+    }
+
+    /// Resolve a pending hint search synchronously. For tests:
+    /// same verdict, same debit rule.
+    func flushHint() {
+        guard let pending = pendingHint else { return }
+        hintWork?.cancel()
+        hintWork = nil
+        let suggestion = Self.hintSuggestion(board: pending.snapshot,
+                                             historyBoards: pending.historyBoards)
+        finishHint(suggestion, generation: pending.generation)
+    }
+
+    /// Pure hint computation over a snapshot (solver queue / tests).
+    private static func hintSuggestion(board: [TubeState],
+                                       historyBoards: [[TubeState]]) -> HintSuggestion? {
+        guard !isSolved(board) else { return nil }
+        if let plan = magicPourPlan(board), let first = plan.moves.first {
+            let text = "Pour \(ColorCatalog.name(for: first.color)) onto tube \(first.to + 1)"
+            return HintSuggestion(move: first, undoSteps: 0, text: text)
+        }
+        guard !historyBoards.isEmpty else { return nil }
+        for steps in 1...min(historyBoards.count, 10) {
+            let past = historyBoards[historyBoards.count - steps]
+            if magicPourSolution(past, nodeLimit: 2_000) != nil {
+                let text = "Undo \(steps) move\(steps == 1 ? "" : "s") to get unstuck"
+                return HintSuggestion(move: nil, undoSteps: steps, text: text)
+            }
+        }
+        return nil
     }
 
     /// Clears the active hint (a pour, undo, shuffle, restart, or dismiss).
@@ -501,8 +580,16 @@ final class GameEngine: ObservableObject {
         deadEndWork?.cancel()
         deadEndWork = nil
         pendingDeadEndBoard = nil
-        magicPlanAvailable = false
-        guard !won, !isSolved(tubes) else { deadEnd = false; return }
+        // Retain the previous availability while the search
+        // resolves (r4 review D-U1: clearing it here greyed Magic
+        // Pour out after every pour). A tap in the window is safe:
+        // magicPour() reads the cache for THIS board only, so a
+        // stale true can never spend or apply a stale plan.
+        guard !won, !isSolved(tubes) else {
+            deadEnd = false
+            magicPlanAvailable = false
+            return
+        }
         // Cache hit: no search at all, verdict is immediate.
         if let cache = magicCache, cache.board == tubes {
             magicPlanAvailable = cache.result != nil

@@ -147,6 +147,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(!engine.magicPour(authorize: charge), "Busy board rejects booster")
         check(charges == 0 && inventory == 2, "Busy board must not debit")
         engine.setBusy(false)
+        engine.flushDeadEndCheck() // warm the Magic Pour cache (tap path is cache-only)
         check(!engine.magicPour(authorize: { false }), "No inventory must reject")
         check(engine.tubes == before && engine.moves == 0, "Failed debit leaves board/history alone")
         check(engine.magicPour(authorize: charge), "Tutorial booster must succeed")
@@ -335,7 +336,9 @@ enum Haptics { static func tap() {}; static func complete() {} }
               "The hinted pour is legal")
         check(suggestion.text == "Pour \(ColorCatalog.name(for: hinted.color)) onto tube \(hinted.to + 1)",
               "Hint names the color and the destination")
-        check(pkgEngine.useHint(authorize: hintCharge), "Hint spends from stock")
+        check(pkgEngine.useHint(authorize: hintCharge), "Hint search starts off-main")
+        pkgEngine.flushHint()
+        check(hintCharges == 1, "Hint spends from stock only when it lands")
         check(hintCharges == 1 && hintStock == 1 && pkgEngine.hintsUsed == 1,
               "Exactly one hint debit")
         check(pkgEngine.hintMove == hinted && pkgEngine.hintText == suggestion.text,
@@ -494,9 +497,11 @@ enum Haptics { static func tap() {}; static func complete() {} }
             // Production formula, not a hand mirror (r3 D8).
             let safeSize = CGSize(width: screen.width - leading - trailing,
                                   height: screen.height - bottomInset)
+          for topReserve in [CGFloat(0), CGFloat(52)] {
             let playRect = BoardGeometry.playRect(
                 safeSize: safeSize, leadingInset: leading,
-                trailingInset: trailing, bottomInset: bottomInset)
+                trailingInset: trailing, bottomInset: bottomInset,
+                topReserve: topReserve)
             for index in 0..<LevelGenerator.totalLevels {
                 let count = LevelGenerator.generate(index: index).tubes.count
                 for tubes in [count, count + 1] {
@@ -523,8 +528,27 @@ enum Haptics { static func tap() {}; static func complete() {} }
                         check(layout.width > 45,
                               "Dense 16 Pro bottles beat the old 45pt floor (got \(layout.width))")
                     }
+                    // Ornament clearance (r4 reviews): sign, plaque
+                    // and garland leaves never intersect a bottle
+                    // silhouette, dense boards included.
+                    let ornaments = CabinetOrnaments.layout(
+                        playRect: playRect, board: layout)
+                    let silhouettes = CabinetOrnaments.silhouetteRects(layout: layout)
+                    var ornamentRects = [ornaments.signRect, ornaments.plaqueRect]
+                    for center in ornaments.garlandLeafCenters {
+                        ornamentRects.append(CGRect(
+                            x: center.x - 12, y: center.y - 10,
+                            width: 24, height: 20))
+                    }
+                    for ornament in ornamentRects {
+                        for silhouette in silhouettes {
+                            check(!ornament.intersects(silhouette),
+                                  "Ornament clears bottles at level \(index + 1)")
+                        }
+                    }
                 }
             }
+          }
         }
 
         // Density bands: no 11th hue anywhere, par climbs across the

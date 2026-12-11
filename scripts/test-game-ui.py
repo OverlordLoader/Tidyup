@@ -6,6 +6,7 @@ The test target and project live in .ai/tmp; production project files stay intac
 
 import argparse
 import plistlib
+import struct
 import subprocess
 from pathlib import Path
 
@@ -119,9 +120,31 @@ def main():
             "--path", str(evidence / "GameFlow.xcresult"),
             "--output-path", str(evidence / "ui-screenshots"),
         ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+        rotate_captures_upright(evidence / "ui-screenshots", log)
         if test_result.returncode != 0:
             raise subprocess.CalledProcessError(test_result.returncode, test_result.args)
 
 
 if __name__ == "__main__":
     main()
+
+
+def rotate_captures_upright(directory, log):
+    """XCUIScreen attachments come out as the portrait framebuffer
+    (1206x2622) with the landscape app rotated inside it. Evidence
+    must be upright landscape or every capture-based review reads
+    the board sideways/upside-down (r4 reviews D-G1: the lane's
+    hand-rotated "-upright" files were 180 degrees off). Same
+    direction simulator-smoke.py proved for simctl captures."""
+    for png in sorted(directory.rglob("*.png")):
+        try:
+            with png.open("rb") as fh:
+                header = fh.read(24)
+            if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+                continue
+            width, height = struct.unpack(">II", header[16:24])
+        except OSError:
+            continue
+        if height > width:
+            subprocess.run(["sips", "-r", "270", str(png)],
+                           stdout=log, stderr=subprocess.STDOUT, check=False)

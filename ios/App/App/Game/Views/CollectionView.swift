@@ -56,6 +56,10 @@ struct CollectionView: View {
                         }
                     }
                     .padding(16)
+                    // Resting clearance, not just scrollable slack
+                    // (r4 reviews: third card row clipped mid-word
+                    // at rest behind the home indicator).
+                    .padding(.bottom, 40)
                 }
                 .contentMargins(.bottom, 24, for: .scrollContent)
                 .background(CabinetBackground())

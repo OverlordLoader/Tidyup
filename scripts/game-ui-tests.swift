@@ -895,9 +895,6 @@ final class GameFlowUITests: XCTestCase {
                           "\(name) reads \(pieces)/10: \(card.label)")
             Thread.sleep(forTimeInterval: 1)
             captureFullFrame(name)
-            if completed == 0 {
-                captureFullFrame("level-1")
-            }
             app.buttons["Back to levels"].tap()
             ready(app.buttons["level-1"])
         }

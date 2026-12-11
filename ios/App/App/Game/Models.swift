@@ -289,6 +289,82 @@ struct BoardLayout {
 
 }
 
+/// Cabinet ornament placement (r4 reviews): the sign and plaque used
+/// to sit on the cornice/base rails, where on dense boards ~51% of
+/// the sign hid behind top-row necks and ~59% of the plaque behind
+/// the bottom row. They now live in the one band that is clear of
+/// every bottle silhouette on a two-shelf board — between the
+/// bottom row's mouths and the top shelf's plank (25pt at dense
+/// geometry) — side by side, lettered, present from level 1 in
+/// aged form (restoration gilds them; it no longer conjures the
+/// apothecary identity only after 55-75 levels). Garland leaves
+/// hang only in the gaps between top-row necks. Pure geometry so
+/// the native checks can assert clearance at every level.
+struct CabinetOrnaments {
+    let signRect: CGRect
+    let plaqueRect: CGRect
+    let garlandLeafCenters: [CGPoint]
+    static let garlandLeafSize = CGSize(width: 13, height: 19)
+
+    /// Bottle silhouette as body + neck rects (the shoulder dome is
+    /// inside the body rect's top corners, so this is conservative).
+    static func silhouetteRects(layout: BoardLayout) -> [CGRect] {
+        let w = layout.width
+        let tubeH = layout.segmentHeight * CGFloat(tubeCapacity) + 30
+        let neckBase = tubeH - 16
+        let shoulder = neckBase - w * 0.34
+        return layout.positions.flatMap { p in
+            [CGRect(x: p.x - w / 2, y: p.y, width: w, height: shoulder),
+             CGRect(x: p.x - w * 0.26, y: p.y + shoulder,
+                    width: w * 0.52, height: tubeH - shoulder)]
+        }
+    }
+
+    static func layout(playRect pr: CGRect, board: BoardLayout) -> CabinetOrnaments {
+        let tubeH = board.segmentHeight * CGFloat(tubeCapacity) + 30
+        let rowYs = Array(Set(board.positions.map { ($0.y * 10).rounded() / 10 }))
+            .sorted()
+        let band: CGRect
+        if rowYs.count > 1, let bottomY = rowYs.first, let topY = rowYs.last {
+            // Between bottom-row mouths and the top plank's top edge.
+            let bandBottom = bottomY + tubeH + 1
+            let bandTop = topY - 4
+            band = CGRect(x: pr.minX, y: bandBottom,
+                          width: pr.width, height: max(10, bandTop - bandBottom))
+        } else if let rowY = rowYs.first {
+            // Single shelf: the clear band above the bottles.
+            let bandBottom = rowY + tubeH + 2
+            band = CGRect(x: pr.minX, y: bandBottom, width: pr.width,
+                          height: max(10, pr.maxY - 4 - bandBottom))
+        } else {
+            band = CGRect(x: pr.minX, y: pr.midY, width: pr.width, height: 22)
+        }
+        let height = min(22, band.height)
+        let signW = min(190, pr.width * 0.32)
+        let plaqueW = min(280, pr.width * 0.44)
+        let gap: CGFloat = 16
+        let totalW = signW + gap + plaqueW
+        let startX = pr.midX - totalW / 2
+        let y = band.midY - height / 2
+        let sign = CGRect(x: startX, y: y, width: signW, height: height)
+        let plaque = CGRect(x: startX + signW + gap, y: y,
+                            width: plaqueW, height: height)
+        // Garland leaves only where they clear every neck: midpoints
+        // between top-row centres, plus the two cabinet corners.
+        let topY = board.positions.map(\.y).max() ?? pr.minY
+        let topCenters = board.positions
+            .filter { abs($0.y - topY) < 1 }.map(\.x).sorted()
+        var leafXs: [CGFloat] = []
+        for pair in zip(topCenters, topCenters.dropFirst()) {
+            leafXs.append((pair.0 + pair.1) / 2)
+        }
+        let leafY = topY + tubeH - 10
+        let leaves = leafXs.sorted().map { CGPoint(x: $0, y: leafY) }
+        return CabinetOrnaments(signRect: sign, plaqueRect: plaque,
+                                garlandLeafCenters: leaves)
+    }
+}
+
 // MARK: - Rules (single source of truth)
 
 /// Gameplay pour rules: source must be non-empty and not already complete,

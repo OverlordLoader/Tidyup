@@ -265,7 +265,7 @@ struct GameSidePanel: View {
             if engine.busy || engine.won || engine.shuffleCertifying { return true }
             switch kind {
             case .undo: return !engine.canUndo
-            case .hint: return isSolved(engine.tubes)
+            case .hint: return isSolved(engine.tubes) || engine.hintResolving
             case .shuffle: return isSolved(engine.tubes)
             case .extraBottle: return engine.extraBottleActive
             case .magicPour: return !engine.canMagicPour
@@ -279,7 +279,8 @@ struct GameSidePanel: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 2) {
-                    if kind == .shuffle && engine.shuffleCertifying {
+                    if (kind == .shuffle && engine.shuffleCertifying)
+                        || (kind == .hint && engine.hintResolving) {
                         ProgressView()
                             .tint(ivoryText)
                             .frame(height: compact ? 20 : 28)

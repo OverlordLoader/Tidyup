@@ -479,12 +479,12 @@ final class BottleNode: SKNode {
     func renderRuns(_ runs: [LiquidRenderer.Run], palette: [GameColor]) {
         let merged = LiquidRenderer.merged(runs)
         let totalUnits = merged.reduce(0) { $0 + $1.units }
-        // Empty bottles read as glass, not holes (r2 review): the
-        // 0.10 tint over recess brown was a near-black slab. An
-        // empty vessel gets a stronger warm-green glass fill; a
-        // filled one keeps the faint tint so liquid stays subject.
+        // Empty bottles read as EMPTY glass (r4 reviews: the 0.30
+        // warm-green fill read grey-green and occupied at
+        // thumbnail). Near-clear tint so the cabinet shows
+        // through; edges, base band and streaks carry the vessel.
         glassNode.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
-            .withAlphaComponent(totalUnits > 0.01 ? 0.10 : 0.30)
+            .withAlphaComponent(totalUnits > 0.01 ? 0.10 : 0.06)
         let surfaceY = LiquidRenderer.inset(for: tubeW) + totalUnits * segH
         liquidLayer.removeAllChildren()
         liquidLayer.position = CGPoint(x: 0, y: surfaceY)
@@ -574,11 +574,23 @@ final class BottleNode: SKNode {
         let tagW = max(18, w * 0.44)
         let tagH = max(12, w * 0.30)
         let node = SKNode()
-        // Hung at the neck, beside the shoulder — never on the
-        // liquid column (r2 review: the tag interrupted the one
-        // uninterrupted volume the mock asks for).
-        node.position = CGPoint(x: w * 0.30, y: neckBaseY - 8)
+        // Hung OUTSIDE the silhouette at neck height, clear of
+        // shoulder and liquid (r4 reviews: at x 0.30w / neckBaseY-8
+        // the tag still crossed the shoulder and upper liquid).
+        // Left edge sits beyond the neck wall; bottom edge above
+        // a full liquid surface; the string ties it to the neck.
+        node.position = CGPoint(x: w * 0.54, y: neckBaseY + 6)
         node.zRotation = 0.10
+        let string = SKShapeNode(path: {
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: -tagW / 2 + 4, y: 2))
+            path.addLine(to: CGPoint(x: -w * 0.30, y: 8))
+            return path
+        }())
+        string.strokeColor = UIColor(hex: CabinetTheme.honeyOak.brassDark)
+        string.lineWidth = 1.2
+        string.fillColor = .clear
+        node.addChild(string)
         let tag = SKShapeNode(
             rect: CGRect(x: -tagW / 2, y: -tagH / 2, width: tagW, height: tagH),
             cornerRadius: 4)
