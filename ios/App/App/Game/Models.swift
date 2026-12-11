@@ -307,6 +307,23 @@ struct CabinetOrnaments {
     let herbRects: [CGRect]
     let garlandLeafCenters: [CGPoint]
     static let garlandLeafSize = CGSize(width: 11, height: 16)
+    /// Restoration pip row (r6 review D1): pips sit on the base
+    /// rail where bottom-row bottle bases overlap their top half
+    /// on two-shelf boards, so they draw IN FRONT of bottles
+    /// (bottle nodes z=0). Geometry mirrors BoardScene exactly:
+    /// first centre at playRect.minX + safeInset + 12, 17pt
+    /// pitch, radius 4.5, centre frameBottom + 6 where
+    /// frameBottom = playRect.minY + 2.
+    static let pipZPosition: CGFloat = 1.5
+    static let pipRadius: CGFloat = 4.5
+    static let pipPitch: CGFloat = 17
+    static func pipCenters(playRect pr: CGRect, safeInset: CGFloat,
+                           count: Int) -> [CGPoint] {
+        (0..<count).map { i in
+            CGPoint(x: pr.minX + safeInset + 12 + CGFloat(i) * pipPitch,
+                    y: pr.minY + 8)
+        }
+    }
 
     /// Bottle silhouette as body + sampled shoulder slices + neck.
     /// The shoulder is the BottleNode quadratic dome (control at

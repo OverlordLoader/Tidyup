@@ -589,6 +589,22 @@ enum Haptics { static func tap() {}; static func complete() {} }
                                   "Ornament clears bottles at level \(index + 1)")
                         }
                     }
+                    // Pip row (r6 D1): clear of the safe strip and
+                    // drawn in front of bottle bases (z > 0), so
+                    // no pip is half-buried at any density.
+                    let pipCenters = CabinetOrnaments.pipCenters(
+                        playRect: playRect, safeInset: leading,
+                        count: CabinetRestoration.pieces.count)
+                    check(CabinetOrnaments.pipZPosition > 0,
+                          "Pips draw in front of bottle bases")
+                    for center in pipCenters {
+                        check(center.x - CabinetOrnaments.pipRadius
+                                >= playRect.minX + leading,
+                              "Pip clear of leading safe strip")
+                        check(center.x + CabinetOrnaments.pipRadius
+                                <= playRect.maxX,
+                              "Pip inside cabinet")
+                    }
                 }
             }
           }
@@ -672,6 +688,21 @@ enum Haptics { static func tap() {}; static func complete() {} }
         }
         check(duplicateHues.count > 3,
               "Duplicated hue rotates across levels 75-100 (saw \(duplicateHues.count) hues)")
+
+        // Hue-spread introduction (r6 review: level 1 was three
+        // adjacent warm hues, zero cool). First bands must span
+        // warm + cool ids: Sky (5) from level 1, Lime (3) too,
+        // Grape (7) by the 4-color band.
+        check(Set(LevelGenerator.colorTubes(colors: 3, duplicates: 0)) == [0, 5, 3],
+              "Level 1 hues spread warm/cool (Cherry/Sky/Lime)")
+        check(Set(LevelGenerator.colorTubes(colors: 4, duplicates: 0)) == [0, 5, 3, 7],
+              "4-color band adds Grape")
+        for colors in 3...10 {
+            let ids = LevelGenerator.colorTubes(colors: colors, duplicates: 1,
+                                                levelIndex: 74)
+            check(Set(ids).count == colors && ids.count == colors + 1,
+                  "Duplicate tube duplicates a dealt hue at \(colors) colors")
+        }
 
         // Duplicate first contact is level 75, not 74 (r2 review
         // D0): index 73 deals zero duplicates, index 74 deals one,

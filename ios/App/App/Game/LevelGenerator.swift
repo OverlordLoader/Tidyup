@@ -66,14 +66,22 @@ enum LevelGenerator {
                            levelIndex: Int = 0) -> [Int] {
         precondition(colors <= ColorCatalog.names.count,
                      "No 11th hue: Palette/ColorCatalog wrap id % 10")
-        var ids = Array(0..<colors)
+        // Hue-spread introduction order (r6 review: level 1 dealt
+        // ids 0/1/2 = pink/orange/yellow, zero cool hue in the
+        // acquisition frame). Prefixes spread across the wheel:
+        // Cherry, Sky, Lime, Grape, Tangerine, Mint, Lemon,
+        // Blueberry, Bubblegum, Lagoon. Deals stay isomorphic —
+        // same shapes/pars, permuted identities — so stored
+        // stars per index remain valid.
+        let spread = [0, 5, 3, 7, 1, 4, 2, 6, 8, 9]
+        var ids = Array(spread.prefix(colors))
         // The duplicated hue rotates by level (step 3, coprime with
         // 10): the old constant formula made Lemon the duplicate in
         // every level 74-100, and collided with itself at
         // duplicates >= 3. Step 3 also keeps multiple twins distinct
         // and non-neighbouring.
         for d in 0..<duplicates {
-            ids.append((2 + levelIndex * 3 + d * 3) % colors)
+            ids.append(ids[(2 + levelIndex * 3 + d * 3) % colors])
         }
         return ids
     }

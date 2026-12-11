@@ -495,23 +495,28 @@ final class BoardScene: SKScene {
             // (r5 review: the old left-stile column sat at
             // pr.minX + 7, inside the 62pt Dynamic Island inset —
             // the sensor housing ate the middle of the column on
-            // glass). The base rail is below every bottle and shelf
-            // plank at every density, so no pip hides behind either.
+            // glass). r6 review D1: the rail is NOT below every
+            // bottle — on two-shelf boards the bottom-row bases
+            // cover the top half of each pip (bottles z=0, pips
+            // were z=-2.3). Pips now draw in FRONT of the bottle
+            // bases (z = CabinetOrnaments.pipZPosition) so the
+            // full row reads at every density; geometry + z are
+            // asserted in the native clearance matrix.
             let pipCount = CabinetRestoration.pieces.count
-            let pipStartX = pr.minX + safeAreaLeadingInset + 12
+            let pipCenters = CabinetOrnaments.pipCenters(
+                playRect: pr, safeInset: safeAreaLeadingInset, count: pipCount)
             for i in 0..<pipCount {
-                let pip = SKShapeNode(circleOfRadius: 4.5)
+                let pip = SKShapeNode(circleOfRadius: CabinetOrnaments.pipRadius)
                 let restored = i < restoredPieceCount
                 pip.fillColor = restored
                     ? UIColor(hex: theme.brassLight)
-                    : UIColor(white: 1, alpha: 0.14)
+                    : UIColor(white: 1, alpha: 0.38)
                 pip.strokeColor = restored
                     ? UIColor(hex: theme.brassDark)
-                    : UIColor(white: 1, alpha: 0.10)
+                    : UIColor(white: 1, alpha: 0.45)
                 pip.lineWidth = 1
-                pip.position = CGPoint(x: pipStartX + CGFloat(i) * 17,
-                                       y: frameBottom + 6)
-                pip.zPosition = -2.3
+                pip.position = pipCenters[i]
+                pip.zPosition = CabinetOrnaments.pipZPosition
                 addChild(pip)
             }
             // Cornice rail over the top shelf + base rail under the
@@ -965,7 +970,11 @@ final class BoardScene: SKScene {
                 if let provider = self.restorationCountProvider {
                     self.restoredPieceCount = provider()
                 }
-                guard self.needsLayout else { return }
+                // Unconditional, like the reduce-motion twin (r6
+                // review D2): mutating the count then bailing on
+                // needsLayout also disarmed GameView's
+                // inequality-gated fallback, so the earned piece
+                // could never draw that celebration.
                 self.needsLayout = false
                 self.rebuildScene(cancelActions: false)
             },

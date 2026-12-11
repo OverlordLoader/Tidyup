@@ -71,8 +71,11 @@ struct CabinetTheme {
         darkWalnut: 0x4A2C12,
         honeyOak: 0xC8965D,
         brass: 0xCAA45E,
-        parchment: 0xE7D0A2,
-        parchmentDeep: 0xD8BC84,
+        // r6 review: cream panel was the brightest slab in the
+        // frame (~27%, eye lands on chrome). Warm wood tan now;
+        // darkText still reads on it.
+        parchment: 0xC9A86A,
+        parchmentDeep: 0xA9824F,
         sage: 0x78967A,
         ivoryText: 0xFFF2DD,
         darkText: 0x2E2118,

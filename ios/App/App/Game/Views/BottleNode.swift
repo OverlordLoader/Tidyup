@@ -483,16 +483,19 @@ final class BottleNode: SKNode {
     func renderRuns(_ runs: [LiquidRenderer.Run], palette: [GameColor]) {
         let merged = LiquidRenderer.merged(runs)
         let totalUnits = merged.reduce(0) { $0 + $1.units }
-        // Empty bottles read as EMPTY glass (r4 reviews: the 0.30
-        // warm-green fill read grey-green and occupied at
-        // thumbnail). r5 review: 0.06 overshot — ΔL 11/255 vs the
-        // recess made 2 of 5 level-1 vessels vanish at thumbnail.
-        // 0.13 keeps the vessel present without reading occupied.
+        // Empty bottles read as EMPTY glass. r6 review: fill alpha
+        // 0.13 > filled 0.10 was physically backwards and read
+        // smoky grey-brown (recess hue dominates a tint fill).
+        // Empty fill now sits BELOW filled (0.05) and the vessel
+        // is carried by edge/specular definition instead: brighter
+        // outline + full-strength streaks.
+        let empty = totalUnits <= 0.01
         glassNode.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
-            .withAlphaComponent(totalUnits > 0.01 ? 0.10 : 0.13)
-        // Empty: streaks soften but still carry the vessel outline.
+            .withAlphaComponent(empty ? 0.05 : 0.10)
+        glassNode.strokeColor = UIColor(white: 1, alpha: empty ? 0.80 : 0.45)
+        glassNode.lineWidth = empty ? 2.25 : 1.75
         for streak in glassStreaks {
-            streak.node.alpha = totalUnits > 0.01 ? 1 : 0.65
+            streak.node.alpha = empty ? 1 : 0.8
         }
         let surfaceY = LiquidRenderer.inset(for: tubeW) + totalUnits * segH
         liquidLayer.removeAllChildren()
