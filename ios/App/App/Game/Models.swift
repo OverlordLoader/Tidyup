@@ -119,19 +119,21 @@ struct BoardLayout {
             let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
                 / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
             let scale = min(1, horizontal, vertical)
-            width = 68 * scale
-            segmentHeight = 46 * scale
-            let gapX = max(20 * scale, 48 - width)
+            let tubeWidth = 68 * scale
+            let segH = 46 * scale
+            width = tubeWidth
+            segmentHeight = segH
+            let gapX = max(20 * scale, 48 - tubeWidth)
             let gapY = 30 * scale
-            let height = segmentHeight * CGFloat(tubeCapacity) + 30
+            let height = segH * CGFloat(tubeCapacity) + 30
             let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY
             let top = rect.midY + gridHeight / 2
             positions = (0..<count).map { index in
                 let row = index / columns
                 let column = index % columns
                 let inRow = min(columns, count - row * columns)
-                let rowWidth = CGFloat(inRow) * width + CGFloat(inRow - 1) * gapX
-                return CGPoint(x: rect.midX - rowWidth / 2 + CGFloat(column) * (width + gapX) + width / 2,
+                let rowWidth = CGFloat(inRow) * tubeWidth + CGFloat(inRow - 1) * gapX
+                return CGPoint(x: rect.midX - rowWidth / 2 + CGFloat(column) * (tubeWidth + gapX) + tubeWidth / 2,
                                y: top - CGFloat(row) * (height + gapY) - height)
             }
             return
@@ -152,20 +154,23 @@ struct BoardLayout {
         let columns = Self.wideColumns(count: count, availableWidth: availableWidth,
                                        availableHeight: availableHeight)
         let rows = (count + columns - 1) / columns
-        width = Self.landscapeWidth(columns: columns, availableWidth: availableWidth)
-        segmentHeight = Self.landscapeSegmentHeight(rows: rows,
-                                                    availableHeight: availableHeight)
+        let tubeWidth = Self.landscapeWidth(columns: columns,
+                                            availableWidth: availableWidth)
+        let segH = Self.landscapeSegmentHeight(rows: rows,
+                                               availableHeight: availableHeight)
+        width = tubeWidth
+        segmentHeight = segH
         let gapX = Self.landscapeGap
         let gapY: CGFloat = 28
-        let height = segmentHeight * CGFloat(tubeCapacity) + 30
+        let height = segH * CGFloat(tubeCapacity) + 30
         let gridHeight = CGFloat(rows) * height + CGFloat(rows - 1) * gapY
         let top = rect.midY + gridHeight / 2
         positions = (0..<count).map { index in
             let row = index / columns
             let column = index % columns
             let inRow = min(columns, count - row * columns)
-            let rowWidth = CGFloat(inRow) * width + CGFloat(inRow - 1) * gapX
-            return CGPoint(x: rect.midX - rowWidth / 2 + CGFloat(column) * (width + gapX) + width / 2,
+            let rowWidth = CGFloat(inRow) * tubeWidth + CGFloat(inRow - 1) * gapX
+            return CGPoint(x: rect.midX - rowWidth / 2 + CGFloat(column) * (tubeWidth + gapX) + tubeWidth / 2,
                            y: top - CGFloat(row) * (height + gapY) - height)
         }
     }
