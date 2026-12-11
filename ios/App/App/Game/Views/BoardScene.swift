@@ -99,7 +99,7 @@ final class BoardScene: SKScene {
 
         // Vertical plank seams in the recess wall.
         for i in 1..<6 {
-            let seam = SKSpriteNode(color: UIColor.black.withAlphaComponent(0.18),
+            let seam = SKSpriteNode(color: UIColor.black.withAlphaComponent(0.08),
                                     size: CGSize(width: 1.5, height: size.height))
             seam.position = CGPoint(x: size.width * CGFloat(i) / 6, y: size.height / 2)
             seam.zPosition = -9

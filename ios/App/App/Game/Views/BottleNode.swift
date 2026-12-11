@@ -364,6 +364,18 @@ final class BottleNode: SKNode {
         glass.zPosition = 10
         addChild(glass)
 
+        // Thick glass base band: weight at the bottom of the vessel
+        // (ChatGPT download review: thin outline = test tube; a
+        // weighted base + rim reads as apothecary glass).
+        let baseBand = SKShapeNode(
+            rect: CGRect(x: -w / 2 + 3, y: 2, width: w - 6, height: 7),
+            cornerRadius: 3.5)
+        baseBand.fillColor = UIColor(white: 1, alpha: 0.16)
+        baseBand.strokeColor = UIColor(white: 1, alpha: 0.35)
+        baseBand.lineWidth = 1
+        baseBand.zPosition = 11
+        addChild(baseBand)
+
         // Open neck: a dark elliptical mouth at the top of the neck, with
         // a light rim. The cork (setCorked) covers it when complete.
         let mouth = SKShapeNode(ellipseOf: CGSize(width: neckW, height: 7))
