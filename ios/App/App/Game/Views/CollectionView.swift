@@ -53,6 +53,9 @@ struct CollectionView: View {
                         }
                     }
                     .padding(16)
+                    // Clear the inline nav bar: the progress header
+                    // sat under the title/Done row in landscape.
+                    .padding(.top, 36)
                 }
             }
             .navigationTitle("Cabinet Restoration")
