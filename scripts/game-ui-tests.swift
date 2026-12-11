@@ -188,7 +188,7 @@ final class GameFlowUITests: XCTestCase {
         // DIAGNOSTIC (run 48323781338): the ratio read 0.3455 (302pt)
         // twice despite the content-width cap, so print the frames and
         // find what is actually 302 wide before changing layout again.
-        print("PANEL-DIAG app=\(app.frame) panel=\(panel.frame) tube0=\(app.buttons["tube-0"].frame) coins=\(app.staticTexts["coins-balance"].frame) nextUnlock=\(app.staticTexts["next-unlock"].frame) undo=\(app.buttons["booster-undo"].frame) restoration=\(app.buttons["restoration-card"].frame)")
+        print("PANEL-DIAG app=\(app.frame) panel=\(panel.frame) tube0=\(app.buttons["tube-0"].frame) coins=\(app.staticTexts["coins-balance"].frame) undo=\(app.buttons["booster-undo"].frame) restoration=\(app.buttons["restoration-card"].frame)")
         // The panel reads 302 wide but its content ends at ~806: list
         // the panel's OWN descendants reaching past the content's right
         // edge (x > 812). If one reaches 874, the 302 is the union of
