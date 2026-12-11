@@ -2,10 +2,9 @@ import SwiftUI
 
 /// The landscape gameplay side panel (Package C): the continuous-play hook
 /// visible DURING play — economy, streak, level/XP progress, next unlock,
-/// and booster counts — plus the quest-progress slot Package F will fill.
+/// and booster counts — plus the cabinet-restoration card.
 /// The dead-end card and the hint card live here too, in flow, so they
-/// never cover the board or the panel's other sections. No fake quest
-/// data: the slot is an explicitly empty container.
+/// never cover the board or the panel's other sections.
 struct GameSidePanel: View {
     @ObservedObject var engine: GameEngine
     @ObservedObject private var store = StoreManager.shared
@@ -16,7 +15,8 @@ struct GameSidePanel: View {
     var onDeadEndExtraBottle: () -> Void
     var onDeadEndUndo: () -> Void
     var onDeadEndRestart: () -> Void
-    var onOpenShop: () -> Void
+    var onRestart: () -> Void
+    var onOpenCollection: () -> Void
 
     // Parchment treatment (CabinetTheme.honeyOak): the mock's parchment
     // panel with dark text. The dead-end card keeps its orange + white.
@@ -65,7 +65,7 @@ struct GameSidePanel: View {
                     economyRow
                     progressCard
                     boosterGrid
-                    questSlot
+                    restorationCard
                 }
                 // The content width is capped at the panel width minus its
                 // padding, and fixedSize(horizontal: false) makes the
@@ -96,7 +96,7 @@ struct GameSidePanel: View {
     /// chips, then a stars pill) plus the progress card spent five
     /// economy readouts on screen during play. Coins + gems + stars now
     /// share a single row; identifiers and labels are unchanged, and
-    /// the freed ~40pt pulls the quest slot up above the fold.
+    /// the freed ~40pt pulls the restoration card up above the fold.
     private var economyRow: some View {
         HStack(spacing: 6) {
             CurrencyHUD(variant: .parchment, compact: true, meta: meta)
@@ -126,7 +126,11 @@ struct GameSidePanel: View {
                 Image(systemName: "flask.fill")
                     .foregroundColor(Color(hex: 0xFF8A00))
                     .font(.caption)
-                Text("Level \(meta.playerLevel)")
+                // "Apothecary Level" (the mock's label), never bare
+                // "Level": the header's "Level 100" is the puzzle, this
+                // is the player's apothecary rank — the two must not
+                // read as the same number.
+                Text("Apothecary Level \(meta.playerLevel)")
                     .font(.subheadline.bold())
                     .foregroundColor(darkText)
                     .accessibilityIdentifier("player-level")
@@ -169,38 +173,68 @@ struct GameSidePanel: View {
         if next % MetaStore.levelUpGemEvery == 0 {
             reward += ", +\(MetaStore.levelUpGemReward) gems"
         }
-        return "Next — Level \(next): \(reward)"
+        return "Next — Apothecary Level \(next): \(reward)"
     }
 
     // MARK: - Boosters
 
-    /// NOT lazy: a LazyVGrid virtualizes cells scrolled below the fold,
-    /// and when the dead-end card shows the panel grows ~200pt, pushing
-    /// the grid out of the accessibility tree entirely (run 48316784640:
-    /// booster-undo/hint/shuffle/extraBottle/magicPour all missing while
-    /// the banner was up). Six fixed cells, so a plain two-row stack
-    /// costs nothing and the buttons always exist for VoiceOver/tests.
+    /// Mock composition: four large tool buttons in a 2x2 — Undo,
+    /// Hint, + Bottle, Restart — with Shuffle and Magic Pour kept as
+    /// a slim secondary row so no stocked booster loses its entry or
+    /// its count badge. There is no Shop cell: purchases are disabled,
+    /// and the booster sheet (HUD bag) is a non-transacting stock /
+    /// coming-soon state. NOT lazy: a LazyVGrid virtualizes cells
+    /// scrolled below the fold, and when the dead-end card shows the
+    /// panel grows ~200pt, pushing the grid out of the accessibility
+    /// tree entirely (run 48316784640). Fixed cells, plain stacks.
     private var boosterGrid: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
                 panelBoosterButton(kind: .undo)
                 panelBoosterButton(kind: .hint)
-                panelBoosterButton(kind: .shuffle)
             }
             HStack(spacing: 6) {
                 panelBoosterButton(kind: .extraBottle)
-                panelBoosterButton(kind: .magicPour)
-                shopCell
+                restartCell
+            }
+            HStack(spacing: 6) {
+                panelBoosterButton(kind: .shuffle, compact: true)
+                panelBoosterButton(kind: .magicPour, compact: true)
             }
         }
     }
 
+    /// The mock's fourth tool: Restart, free as always (no hearts, no
+    /// cost). Same action as the HUD restart.
+    private var restartCell: some View {
+        Button {
+            onRestart()
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "arrow.counterclockwise").font(.title3.bold())
+                Text("Restart").font(.caption2.bold())
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+            }
+            .foregroundColor(ivoryText)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(walnut.opacity(engine.busy || engine.won ? 0.35 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .opacity(engine.busy || engine.won ? 0.55 : 1)
+        }
+        .disabled(engine.busy || engine.won)
+        .accessibilityLabel("Restart")
+        .accessibilityHint("Start the level over. Free — no hearts, no cost.")
+        .accessibilityIdentifier("panel-restart")
+    }
+
     /// One stocked booster cell: icon, name, and a visible count badge —
     /// including 0, so the player always sees what they own. Tapping with
-    /// stock uses the booster; tapping at 0 opens the shop (a real
-    /// destination, never a dead control). Same disabled rules as the
-    /// portrait panel had; the spend routing lives in GameView.
-    private func panelBoosterButton(kind: BoosterKind) -> some View {
+    /// stock uses the booster; tapping at 0 opens the booster sheet (a
+    /// real, non-transacting destination, never a dead control). Same
+    /// disabled rules as before; spend routing lives in GameView.
+    /// `compact` cells (Shuffle / Magic Pour) sit in the secondary row.
+    private func panelBoosterButton(kind: BoosterKind, compact: Bool = false) -> some View {
         let count = store.count(for: kind)
         let disabled: Bool = {
             if engine.busy || engine.won { return true }
@@ -212,18 +246,22 @@ struct GameSidePanel: View {
             case .magicPour: return !engine.canMagicPour
             }
         }()
+        // The mock labels the spare holder "+ Bottle"; the accessibility
+        // label keeps the full booster name.
+        let visibleName = kind == .extraBottle ? "+ Bottle" : kind.name
         return Button {
             onUseBooster(kind)
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 2) {
-                    Image(systemName: kind.icon).font(.title3.bold())
-                    Text(kind.name).font(.caption2.bold())
+                    Image(systemName: kind.icon)
+                        .font(compact ? .body.bold() : .title3.bold())
+                    Text(visibleName).font(.caption2.bold())
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
                 }
                 .foregroundColor(ivoryText)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: compact ? 40 : 44)
                 .background(walnut.opacity(disabled ? 0.35 : 1))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .opacity(disabled ? 0.55 : 1)
@@ -242,55 +280,56 @@ struct GameSidePanel: View {
         .accessibilityIdentifier("booster-\(kind.rawValue)")
     }
 
-    private var shopCell: some View {
-        Button {
-            onOpenShop()
+    // MARK: - Cabinet restoration card
+
+    /// The panel surface the density decision preserved: restoration
+    /// progress visible DURING play (the mock's Next-unlock card),
+    /// tapping through to the collection. Earned by completing levels
+    /// only. No container-level accessibility identifier/element: a
+    /// container identifier swallows its children's identifiers, so
+    /// the card exposes only its text/button hooks.
+    private var restorationCard: some View {
+        let completed = CabinetRestoration.completedLevels(
+            stars: progress.stars, unlocked: progress.unlocked,
+            totalLevels: LevelGenerator.totalLevels)
+        let restored = CabinetRestoration.restoredPieces(completedLevels: completed)
+        let next = CabinetRestoration.nextPiece(completedLevels: completed)
+        return Button {
+            onOpenCollection()
         } label: {
-            VStack(spacing: 2) {
-                Image(systemName: "bag.fill").font(.title3.bold())
-                Text("Shop").font(.caption2.bold())
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "archivebox.fill")
+                        .foregroundColor(Color(hex: 0xFF8A00))
+                        .font(.caption)
+                    Text("Cabinet Restoration")
+                        .font(.subheadline.bold())
+                        .foregroundColor(darkText)
+                    Spacer()
+                    Text("\(restored.count)/\(CabinetRestoration.pieces.count)")
+                        .font(.caption.bold())
+                        .foregroundColor(mutedText)
+                }
+                ProgressView(value: Double(restored.count),
+                             total: Double(CabinetRestoration.pieces.count))
+                    .tint(sage)
+                Text(next.map {
+                    "Next: \($0.name) · \($0.requiredLevels - completed) level\($0.requiredLevels - completed == 1 ? "" : "s") to go"
+                } ?? "Fully restored — tap to view the collection.")
+                    .font(.caption)
+                    .foregroundColor(mutedText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color(hex: 0xFF8A00).opacity(0.85))
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(parchmentDeep)
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
-        .accessibilityLabel("Booster Shop")
-        .accessibilityIdentifier("booster-shop-button")
-    }
-
-    // MARK: - Quest slot (Package F fills this; container only)
-
-    /// Clearly-marked empty quest-progress slot. No fake quest data, no
-    /// fake progress — Package F builds the real quest board here.
-    /// No container-level accessibility identifier/element: a container
-    /// identifier swallows its children's identifiers (the dead-end
-    /// banner proved it), so the slot exposes only `quest-slot-empty`.
-    private var questSlot: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: "list.bullet.rectangle")
-                    .foregroundColor(Color(hex: 0xFF8A00))
-                    .font(.caption)
-                Text("Recipe Quests")
-                    .font(.subheadline.bold())
-                    .foregroundColor(darkText)
-            }
-            Text("No quests yet — new recipes are on the way.")
-                .font(.caption)
-                .foregroundColor(mutedText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("quest-slot-empty")
-        }
-        .padding(6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(darkText.opacity(0.35),
-                        style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-        )
+        .buttonStyle(.plain)
+        .accessibilityLabel("Cabinet Restoration, \(restored.count) of \(CabinetRestoration.pieces.count) pieces restored. View collection.")
+        .accessibilityIdentifier("restoration-card")
     }
 
     // MARK: - Hint card

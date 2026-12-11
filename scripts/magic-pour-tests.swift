@@ -654,6 +654,37 @@ enum Haptics { static func tap() {}; static func complete() {} }
         print("PASS: rules + engine + undo/debit; certified \(certified) generated boards; \(unavailable) bounded no-ops; \(Date().timeIntervalSince(started)) seconds")
         print("PASS: persisted runs, replay/restart/win, narrow/wide layouts, idempotent transactions, refunds and earned rewards")
         print("PASS: Package C — stocked boosters (Undo/Hint/Shuffle/Extra Bottle/Magic Pour), solver hint + certified shuffle, dead-end banner state + outs, 10 distinct color symbols, star thresholds + map totals")
+        // Cabinet restoration foundation: derived from persisted
+        // stars/unlocked, earned by completing levels only.
+        check(CabinetRestoration.completedLevels(stars: [:], unlocked: 1, totalLevels: 100) == 0,
+              "Fresh player has completed no levels")
+        check(CabinetRestoration.completedLevels(stars: [0: 3, 1: 2], unlocked: 3, totalLevels: 100) == 2,
+              "Stars count completed levels")
+        check(CabinetRestoration.completedLevels(stars: [:], unlocked: 50, totalLevels: 100) == 49,
+              "Sequential unlock floors completed count")
+        check(CabinetRestoration.completedLevels(stars: [0: 0], unlocked: 1, totalLevels: 100) == 0,
+              "Zero-star entries do not count as completed")
+        check(CabinetRestoration.restoredPieces(completedLevels: 0).isEmpty,
+              "Nothing restored before the first win")
+        check(CabinetRestoration.restoredPieces(completedLevels: 1).map(\.id) == ["brass-knobs"],
+              "First completed level restores the brass knobs")
+        check(CabinetRestoration.restoredPieces(completedLevels: 100).count
+              == CabinetRestoration.pieces.count,
+              "Completing the ladder restores every piece")
+        check(CabinetRestoration.nextPiece(completedLevels: 1)?.id == "herb-bundle",
+              "Next piece after knobs is the herb bundle")
+        check(CabinetRestoration.nextPiece(completedLevels: 100) == nil,
+              "No next piece when fully restored")
+        check(CabinetRestoration.newlyRestored(before: 0, after: 1)?.id == "brass-knobs",
+              "Crossing a threshold names the newly restored piece")
+        check(CabinetRestoration.newlyRestored(before: 1, after: 2) == nil,
+              "No new piece between thresholds")
+        check(Set(CabinetRestoration.pieces.map(\.id)).count == CabinetRestoration.pieces.count,
+              "Restoration piece ids are unique")
+        check(CabinetRestoration.pieces.map(\.requiredLevels)
+              == CabinetRestoration.pieces.map(\.requiredLevels).sorted(),
+              "Restoration thresholds ascend")
+        print("PASS: cabinet restoration — derived progress, thresholds, next/newly-restored")
         print("PASS: Package C landscape + density — play-rect board fit on 874x402 and 667x375 (all 100 levels, +1 spare holder, two shelves max, 45pt floor), orientation lock is plist-only")
     }
 }

@@ -40,6 +40,8 @@ SWIFT_SOURCES = [
     "Game/Views/DailyViews.swift",
     "Game/Boosters.swift",
     "Game/Views/BoosterShopView.swift",
+    "Game/CabinetRestoration.swift",
+    "Game/Views/CollectionView.swift",
 ]
 RESOURCE_FILES = [
     ("Assets.xcassets", "wrapper.assetcatalog"),

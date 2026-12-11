@@ -172,8 +172,8 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(panel.exists)
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
-        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
-        XCTAssertTrue(app.staticTexts["next-unlock"].label.contains("Level 2"))
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Apothecary Level 1")
+        XCTAssertTrue(app.staticTexts["next-unlock"].label.contains("Apothecary Level 2"))
         XCTAssertEqual(app.buttons["booster-undo"].value as? String, "10 boosters")
         XCTAssertEqual(app.buttons["booster-hint"].value as? String, "5 boosters")
         XCTAssertEqual(app.buttons["booster-shuffle"].value as? String, "3 boosters")
@@ -184,7 +184,7 @@ final class GameFlowUITests: XCTestCase {
         // DIAGNOSTIC (run 48323781338): the ratio read 0.3455 (302pt)
         // twice despite the content-width cap, so print the frames and
         // find what is actually 302 wide before changing layout again.
-        print("PANEL-DIAG app=\(app.frame) panel=\(panel.frame) tube0=\(app.buttons["tube-0"].frame) coins=\(app.staticTexts["coins-balance"].frame) nextUnlock=\(app.staticTexts["next-unlock"].frame) undo=\(app.buttons["booster-undo"].frame) quest=\(app.staticTexts["quest-slot-empty"].frame)")
+        print("PANEL-DIAG app=\(app.frame) panel=\(panel.frame) tube0=\(app.buttons["tube-0"].frame) coins=\(app.staticTexts["coins-balance"].frame) nextUnlock=\(app.staticTexts["next-unlock"].frame) undo=\(app.buttons["booster-undo"].frame) restoration=\(app.buttons["restoration-card"].frame)")
         // The panel reads 302 wide but its content ends at ~806: list
         // the panel's OWN descendants reaching past the content's right
         // edge (x > 812). If one reaches 874, the 302 is the union of
@@ -197,15 +197,14 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(panelRatio, 0.24)
         XCTAssertLessThanOrEqual(panelRatio, 0.28)
 
-        // The quest slot is a clearly-marked empty container — no fake
-        // quest data — and it is on screen, not scrolled away. The slot
-        // VStack carries no container identifier (one would swallow the
-        // child's), so the empty text itself is the hook.
-        let questSlot = app.staticTexts["quest-slot-empty"]
-        XCTAssertTrue(questSlot.exists)
-        XCTAssertTrue(questSlot.isHittable)
-        XCTAssertEqual(questSlot.label,
-                       "No quests yet — new recipes are on the way.")
+        // The restoration card is live during play: real derived
+        // progress (fresh player: 0 of 10 pieces), on screen, tapping
+        // through to the collection.
+        let restorationCard = app.buttons["restoration-card"]
+        XCTAssertTrue(restorationCard.exists)
+        XCTAssertTrue(restorationCard.isHittable)
+        XCTAssertTrue(restorationCard.label.contains("0 of 10 pieces restored"),
+                      "fresh player restoration reads 0 of 10: \(restorationCard.label)")
 
         // Every tube is tappable, inside the app, left of the panel, and
         // never overlapping another tube or the panel.
@@ -350,10 +349,11 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["tube-0"])
         XCTAssertEqual(app.buttons["tube-0"].label, uiTubeLabel(freshBoard[0], index: 0))
 
-        // Booster shop opens from the panel and renders in landscape.
-        app.buttons["booster-shop-button"].tap()
-        XCTAssertTrue(app.staticTexts["Booster Shop"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["buy-undo-3"].exists)
+        // Booster sheet opens from the HUD and does NOT transact:
+        // coming-soon state, owned stock, no buy buttons anywhere.
+        app.buttons["boosters-button"].tap()
+        XCTAssertTrue(app.staticTexts["shop-coming-soon"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["buy-undo-3"].exists)
         capture("booster-shop-landscape")
         app.buttons["Done"].tap()
         ready(app.buttons["tube-0"])
@@ -367,7 +367,7 @@ final class GameFlowUITests: XCTestCase {
         // Package A: fresh home HUD shows the starting economy and level.
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
-        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Apothecary Level 1")
         capture("home-hud")
         // Play goes straight to level 1 on a fresh simulator (Claude #9).
         app.buttons["Play"].tap()
@@ -473,7 +473,7 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
-        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 2")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Apothecary Level 2")
         // The level grid lives behind the demoted Levels control now
         // (Claude #9); Play would go straight to level 2's game.
         app.buttons["levels"].tap()
@@ -669,11 +669,11 @@ final class GameFlowUITests: XCTestCase {
         capture("extra-bottle-added")
         capture("booster-panel-midrun")
 
-        // Booster shop opens from the panel and lists real packs.
-        app.buttons["booster-shop-button"].tap()
-        XCTAssertTrue(app.staticTexts["Booster Shop"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["buy-undo-3"].exists)
-        XCTAssertTrue(app.buttons["buy-undo-10"].exists)
+        // Booster sheet: stock + coming-soon, no purchase path.
+        app.buttons["boosters-button"].tap()
+        XCTAssertTrue(app.staticTexts["shop-coming-soon"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["buy-undo-3"].exists)
+        XCTAssertFalse(app.buttons["buy-undo-10"].exists)
         capture("booster-shop")
         app.buttons["Done"].tap()
         ready(app.buttons["tube-0"])
@@ -692,7 +692,7 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 75")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
-        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 2")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Apothecary Level 2")
 
         // The daily board is deterministic from the UTC-date seed — the same
         // seed DailyStore uses (dayNumber * golden ratio + 0xD411CAFE).
@@ -806,6 +806,52 @@ final class GameFlowUITests: XCTestCase {
         ready(app.buttons["Play"])
     }
 
+    /// Cabinet collection + duplicate-color first contact: with 74
+    /// levels unlocked (73 completed by sequential derivation), the
+    /// collection lists restored pieces, and level 74 — the first
+    /// duplicate-color board — shows the one-line explanatory note.
+    /// Nothing here wins or spends.
+    func testCabinetCollectionAndDuplicateNote() throws {
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "74"]
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        ready(app.buttons["Play"])
+        XCTAssertTrue(container("restoration-decor").exists)
+        let collectionButton = app.buttons["collection-button"]
+        XCTAssertTrue(collectionButton.waitForExistence(timeout: 5))
+        collectionButton.tap()
+        XCTAssertTrue(app.staticTexts["collection-progress"]
+            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["collection-progress"].label
+            .contains("pieces restored"))
+        XCTAssertTrue(container("collection-piece-brass-knobs").exists)
+        capture("collection-screen")
+        captureFullFrame("collection-screen-fullframe")
+        app.buttons["Done"].tap()
+        ready(app.buttons["Play"])
+        app.buttons["levels"].tap()
+        ready(app.buttons["level-2"])
+        let grid = app.scrollViews.firstMatch
+        for _ in 0..<30 where !app.buttons["level-74"].isHittable {
+            if grid.exists { dragListDown(grid) } else { app.swipeUp() }
+        }
+        ready(app.buttons["level-74"])
+        app.buttons["level-74"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["Level 74"].exists)
+        let note = app.staticTexts["duplicate-color-note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5),
+                      "level 74 first contact shows the duplicate-color note")
+        XCTAssertTrue(note.label.contains("both must end full"))
+        capture("duplicate-color-note")
+        captureFullFrame("duplicate-color-note-fullframe")
+        app.buttons["duplicate-note-dismiss"].tap()
+        XCTAssertFalse(app.staticTexts["duplicate-color-note"].exists)
+        app.buttons["Back to levels"].tap()
+        ready(app.buttons["level-2"])
+    }
+
     func testCabinetStartupLayout() throws {
         // Runs first (alphabetical), on a fresh simulator: Coins 0,
         // Level 1. The cabinet rebuild (§4A): brass plaque, bottle shelf
@@ -825,7 +871,7 @@ final class GameFlowUITests: XCTestCase {
         // on the sideboard — both compact, upper area.
         XCTAssertEqual(app.staticTexts["coins-balance"].label, "Coins 0")
         XCTAssertEqual(app.staticTexts["gems-balance"].label, "Gems 0")
-        XCTAssertEqual(app.staticTexts["player-level"].label, "Level 1")
+        XCTAssertEqual(app.staticTexts["player-level"].label, "Apothecary Level 1")
         // Play is the obvious primary action; daily cards + settings
         // row all exist with real destinations.
         let play = app.buttons["Play"]
@@ -835,8 +881,8 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["bonus-wheel"].exists)
         XCTAssertTrue(app.buttons["Stats"].exists)
         XCTAssertTrue(app.buttons["Settings"].exists)
-        // No Collection button — the collection book is Package E.
-        XCTAssertFalse(app.buttons["Collection"].exists)
+        // Collection button exists now (cabinet restoration foundation).
+        XCTAssertTrue(app.buttons["collection-button"].exists)
 
         // The bottle shelf: three half-filled bottles, visible with the
         // doors open by default, each wobbling when tapped.

@@ -11,7 +11,7 @@ enum Route: Hashable {
 /// logo, a bottle shelf with sliding doors, a wooden-sign Play button —
 /// with the level/progress strip, daily cards, and settings row on a
 /// sideboard. No flat purple background, no giant title. Every button
-/// goes somewhere real; there is no Collection button (Package E).
+/// goes somewhere real, including the cabinet Collection.
 struct ContentView: View {
     @State private var path: [Route] = []
     @ObservedObject private var progress = ProgressStore.shared
@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var showStats = false
     @State private var showGift = false
     @State private var showWheel = false
+    @State private var showCollection = false
     @State private var soundOn = ProgressStore.shared.soundEnabled
 
     var body: some View {
@@ -82,6 +83,7 @@ struct ContentView: View {
             .sheet(isPresented: $showStats) { StatsView() }
             .sheet(isPresented: $showGift) { DailyGiftView() }
             .sheet(isPresented: $showWheel) { DailyWheelView() }
+            .sheet(isPresented: $showCollection) { CollectionView() }
         }
         .tint(Color(hex: 0xFFD60A))
         // The game uses dark backgrounds regardless of the device appearance.
@@ -102,6 +104,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             BrassPlaque()
             CabinetShelf()
+            restorationDecorStrip
             // Width-capped (Claude #7): the sign's label ZStack used to
             // stretch to the ~500pt column and render ~2.6x wider than
             // the 192pt shelf above it. At 280pt it reads as a button
@@ -136,6 +139,7 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.6))
                 }
+                collectionRow
                 dailyRow
                 HStack(spacing: 16) {
                     Button("How to play") {
@@ -200,6 +204,72 @@ struct ContentView: View {
         .background(Color(hex: 0x2A1A0C).opacity(0.55))
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .accessibilityIdentifier("home-sideboard")
+    }
+
+    private var completedLevels: Int {
+        CabinetRestoration.completedLevels(
+            stars: progress.stars, unlocked: progress.unlocked,
+            totalLevels: LevelGenerator.totalLevels)
+    }
+
+    /// Restored pieces as a brass decor strip under the cabinet shelf:
+    /// the cabinet visibly gains its pieces as levels are completed.
+    /// Locked pieces stay as dim silhouettes so the goal reads too.
+    private var restorationDecorStrip: some View {
+        HStack(spacing: 8) {
+            ForEach(CabinetRestoration.pieces) { piece in
+                let restored = completedLevels >= piece.requiredLevels
+                Image(systemName: piece.icon)
+                    .font(.caption)
+                    .foregroundColor(restored
+                        ? CabinetTheme.honeyOak.brassLightColor
+                        : Color.white.opacity(0.22))
+                    .frame(width: 24, height: 24)
+                    .background(CabinetTheme.honeyOak.walnutColor
+                        .opacity(restored ? 0.95 : 0.4))
+                    .clipShape(Circle())
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cabinet restoration: \(CabinetRestoration.restoredPieces(completedLevels: completedLevels).count) of \(CabinetRestoration.pieces.count) pieces restored")
+        .accessibilityIdentifier("restoration-decor")
+    }
+
+    /// Collection entry on the sideboard: restoration progress and
+    /// the way into the collection screen.
+    private var collectionRow: some View {
+        let restored = CabinetRestoration.restoredPieces(completedLevels: completedLevels)
+        return Button {
+            SoundManager.shared.play(.click)
+            Haptics.tap()
+            showCollection = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "archivebox.fill")
+                    .font(.title3)
+                    .foregroundColor(Color(hex: 0x67412B))
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Collection")
+                        .font(.subheadline.bold())
+                        .foregroundColor(Color(hex: 0x2E2118))
+                    Text("Cabinet \(restored.count)/\(CabinetRestoration.pieces.count) restored")
+                        .font(.caption2)
+                        .foregroundColor(Color(hex: 0x2E2118).opacity(0.65))
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.bold())
+                    .foregroundColor(Color(hex: 0x2E2118).opacity(0.5))
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 12)
+            .background(Color(hex: 0xF3E5C9))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .accessibilityIdentifier("collection-button")
+        .accessibilityLabel("Collection, cabinet \(restored.count) of \(CabinetRestoration.pieces.count) pieces restored")
     }
 
     /// Package B daily row: challenge, gift, wheel. Every card shows its

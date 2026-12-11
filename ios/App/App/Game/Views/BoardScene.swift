@@ -125,6 +125,93 @@ final class BoardScene: SKScene {
         bottomShade.position = CGPoint(x: size.width / 2, y: size.height * 0.11)
         bottomShade.zPosition = -9
         addChild(bottomShade)
+
+        buildBackdropDressing(theme: theme)
+    }
+
+    /// Apothecary dressing in the recess corners (code-drawn): brass
+    /// lanterns with warm glow at the top corners, dried-herb bundles
+    /// hanging beside them, and inset wall panels down the sides — so
+    /// the frame reads as a workshop interior, not empty brown void.
+    /// Everything sits at z -8.5, behind the cabinet frame and bottles,
+    /// and hugs the play-rect edges so it never covers a bottle.
+    private func buildBackdropDressing(theme: CabinetTheme) {
+        let rect = playRect ?? CGRect(x: 0, y: 0, width: size.width, height: size.height)
+        guard rect.width > 200, rect.height > 160 else { return }
+        for side in [CGFloat(-1), CGFloat(1)] {
+            let cornerX = side < 0 ? rect.minX + 34 : rect.maxX - 34
+            let topY = rect.maxY - 30
+            // Lantern glow halo.
+            let halo = SKSpriteNode(texture: NodeTextures.glow,
+                                    color: UIColor(hex: theme.warmLight),
+                                    size: CGSize(width: 120, height: 120))
+            halo.colorBlendFactor = 1
+            halo.alpha = 0.20
+            halo.position = CGPoint(x: cornerX, y: topY - 16)
+            halo.zPosition = -8.5
+            addChild(halo)
+            // Hanging cord + brass lantern body + lit core.
+            let cord = SKSpriteNode(color: UIColor.black.withAlphaComponent(0.5),
+                                    size: CGSize(width: 2, height: 26))
+            cord.position = CGPoint(x: cornerX, y: topY + 6)
+            cord.zPosition = -8.5
+            addChild(cord)
+            let body = SKShapeNode(rect: CGRect(x: -11, y: -16, width: 22, height: 32),
+                                   cornerRadius: 6)
+            body.fillColor = UIColor(hex: theme.walnut).withAlphaComponent(0.9)
+            body.strokeColor = UIColor(hex: theme.brass)
+            body.lineWidth = 2
+            body.position = CGPoint(x: cornerX, y: topY - 22)
+            body.zPosition = -8.5
+            addChild(body)
+            let core = SKSpriteNode(texture: NodeTextures.softCircle,
+                                    color: UIColor(hex: theme.warmLight),
+                                    size: CGSize(width: 20, height: 26))
+            core.colorBlendFactor = 1
+            core.alpha = 0.85
+            core.position = CGPoint(x: cornerX, y: topY - 22)
+            core.zPosition = -8.4
+            addChild(core)
+            // Dried-herb bundle beside the lantern: tied stems fanning
+            // down with sage leaf ellipses.
+            let herbX = cornerX + side * 30
+            for i in -2...2 {
+                let stem = SKSpriteNode(
+                    color: UIColor(hex: theme.sage).withAlphaComponent(0.55),
+                    size: CGSize(width: 2, height: 44))
+                stem.position = CGPoint(x: herbX + CGFloat(i) * 4,
+                                        y: topY - 34)
+                stem.zRotation = CGFloat(i) * 0.10
+                stem.zPosition = -8.5
+                addChild(stem)
+                let leaf = SKShapeNode(ellipseOf: CGSize(width: 9, height: 16))
+                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.5)
+                leaf.strokeColor = .clear
+                leaf.position = CGPoint(x: herbX + CGFloat(i) * 7,
+                                        y: topY - 52 - abs(CGFloat(i)) * 3)
+                leaf.zRotation = CGFloat(i) * 0.22
+                leaf.zPosition = -8.5
+                addChild(leaf)
+            }
+            let tie = SKSpriteNode(color: UIColor(hex: theme.corkDark),
+                                   size: CGSize(width: 14, height: 5))
+            tie.position = CGPoint(x: herbX, y: topY - 14)
+            tie.zPosition = -8.4
+            addChild(tie)
+            // Inset wall panel down the side: a recessed rectangle with
+            // a lighter inner bevel, like the mock's door panels.
+            let panelX = side < 0 ? rect.minX + 20 : rect.maxX - 20
+            let panelH = rect.height * 0.52
+            let panel = SKShapeNode(
+                rect: CGRect(x: -13, y: -panelH / 2, width: 26, height: panelH),
+                cornerRadius: 8)
+            panel.fillColor = UIColor(hex: theme.darkWalnut).withAlphaComponent(0.55)
+            panel.strokeColor = UIColor(hex: theme.honeyOak).withAlphaComponent(0.35)
+            panel.lineWidth = 2
+            panel.position = CGPoint(x: panelX, y: rect.midY - rect.height * 0.08)
+            panel.zPosition = -8.5
+            addChild(panel)
+        }
     }
 
     /// Warm dust motes drifting in the lantern light — the old ambient
@@ -260,18 +347,68 @@ final class BoardScene: SKScene {
                 addChild(shadow)
             }
         }
-        // Side stiles: vertical strips at the playRect edges framing
-        // the puzzle, from the bottom plank's underside to the top
-        // plank's top. Without a play rect there is no frame to span.
+        // Cabinet frame wrapping BOTH shelves as one piece of
+        // furniture (the mock): full-height side stiles with inset
+        // panels and brass knobs, a cornice rail over the top shelf,
+        // and a base rail under the bottom plank. The old stiles only
+        // spanned plank-to-plank, so the top shelf floated on its
+        // plank with open recess above it. Without a play rect there
+        // is no frame to span (portrait fallback).
         if let pr = playRect, topPlankTop > bottomPlankBottom {
-            for sx in [pr.minX + 5, pr.maxX - 5] {
+            let bottleH = segH * CGFloat(tubeCapacity) + 30
+            let topBottleTop = (layout.positions.map(\.y).max() ?? topPlankTop) + bottleH
+            let frameTop = min(pr.maxY - 4, topBottleTop + 16)
+            let frameBottom = max(pr.minY + 2, bottomPlankBottom - 10)
+            guard frameTop > frameBottom else { return }
+            let frameH = frameTop - frameBottom
+            let frameMidY = (frameTop + frameBottom) / 2
+            for sx in [pr.minX + 7, pr.maxX - 7] {
                 let stile = SKSpriteNode(
                     texture: NodeTextures.verticalGradient(
                         top: UIColor(hex: theme.walnut), bottom: UIColor(hex: theme.darkWalnut)),
-                    size: CGSize(width: 10, height: topPlankTop - bottomPlankBottom))
-                stile.position = CGPoint(x: sx, y: (topPlankTop + bottomPlankBottom) / 2)
+                    size: CGSize(width: 14, height: frameH))
+                stile.position = CGPoint(x: sx, y: frameMidY)
                 stile.zPosition = -3
                 addChild(stile)
+                // Inset door panel on the stile.
+                let insetPanel = SKShapeNode(
+                    rect: CGRect(x: -4.5, y: -frameH * 0.36,
+                                 width: 9, height: frameH * 0.72),
+                    cornerRadius: 4)
+                insetPanel.fillColor = UIColor(hex: theme.darkWalnut)
+                    .withAlphaComponent(0.65)
+                insetPanel.strokeColor = UIColor(hex: theme.honeyOak)
+                    .withAlphaComponent(0.4)
+                insetPanel.lineWidth = 1.5
+                insetPanel.position = CGPoint(x: sx, y: frameMidY)
+                insetPanel.zPosition = -2.5
+                addChild(insetPanel)
+                // Brass knob at mid-height, like the mock's doors.
+                let knob = SKShapeNode(circleOfRadius: 4.5)
+                knob.fillColor = UIColor(hex: theme.brassLight)
+                knob.strokeColor = UIColor(hex: theme.brassDark)
+                knob.lineWidth = 1
+                knob.position = CGPoint(x: sx, y: frameMidY)
+                knob.zPosition = -2.4
+                addChild(knob)
+            }
+            // Cornice rail over the top shelf + base rail under the
+            // bottom plank, each with a honey-oak top edge line.
+            for railY in [frameTop - 6, frameBottom + 6] {
+                let rail = SKSpriteNode(
+                    texture: NodeTextures.verticalGradient(
+                        top: UIColor(hex: theme.shelfTop),
+                        bottom: UIColor(hex: theme.darkWalnut)),
+                    size: CGSize(width: pr.width, height: 12))
+                rail.position = CGPoint(x: pr.midX, y: railY)
+                rail.zPosition = -3
+                addChild(rail)
+                let edge = SKSpriteNode(
+                    color: UIColor(white: 1, alpha: 0.30),
+                    size: CGSize(width: pr.width, height: 1.5))
+                edge.position = CGPoint(x: pr.midX, y: railY + 5.25)
+                edge.zPosition = -2.5
+                addChild(edge)
             }
         }
     }
@@ -280,11 +417,36 @@ final class BoardScene: SKScene {
         for (i, node) in tubeNodes.enumerated() where i < visualTubes.count {
             node.render(visualTubes[i], palette: palette)
             node.setCorked(visualTubes[i].isComplete, animate: false)
+            setPersistentShelfGlow(under: i, complete: visualTubes[i].isComplete)
             node.setSelected(engine?.selected == i)
             node.setHinted(engine?.hintMove?.from == i || engine?.hintMove?.to == i)
             node.setScale(1.0)
             node.zRotation = 0
         }
+    }
+
+    /// Permanent soft gold glow on the shelf under a finished bottle
+    /// (the transient completion halo fades; this one stays, so the
+    /// finished set reads at a glance). Keyed by bottle index and
+    /// re-asserted from the model on every render, so Undo removes it.
+    private func setPersistentShelfGlow(under index: Int, complete: Bool) {
+        let name = "shelf-complete-glow-\(index)"
+        if !complete {
+            childNode(withName: name)?.removeFromParent()
+            return
+        }
+        guard childNode(withName: name) == nil,
+              let shadow = childNode(withName: "shelf-glow-\(index)") else { return }
+        let glow = SKSpriteNode(
+            texture: NodeTextures.softCircle,
+            color: UIColor(hex: CabinetTheme.honeyOak.warmLight),
+            size: CGSize(width: tubeW * 1.7, height: 34))
+        glow.colorBlendFactor = 1
+        glow.alpha = 0.38
+        glow.name = name
+        glow.position = shadow.position
+        glow.zPosition = -0.5
+        addChild(glow)
     }
 
     // MARK: - Input

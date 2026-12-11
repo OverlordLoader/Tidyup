@@ -16,6 +16,13 @@ struct GameView: View {
     @State private var showSettings = false
     @State private var showMagicAdOffer = false
     @State private var showBoosterShop = false
+    @State private var showCollection = false
+    /// Completed-level count when this board opened, so the win
+    /// overlay can name a restoration piece this win just restored.
+    @State private var completedBefore: Int?
+    /// Duplicate-color first-contact note (level 74): shown once,
+    /// dismissal persists.
+    @AppStorage("tidyup.duplicateNoteSeen") private var duplicateNoteSeen = false
     /// The dead-end banner is dismissible until the board changes again.
     @State private var deadEndDismissed = false
     @State private var leavingLevel = false
@@ -88,7 +95,12 @@ struct GameView: View {
                             Haptics.tap()
                             engine.restart()
                         },
-                        onOpenShop: { showBoosterShop = true }
+                        onRestart: {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            engine.restart()
+                        },
+                        onOpenCollection: { showCollection = true }
                     )
                     .frame(width: Self.sidePanelWidth,
                            height: geo.size.height - Self.hudHeight)
@@ -96,11 +108,19 @@ struct GameView: View {
                               y: Self.hudHeight
                                 + (geo.size.height - Self.hudHeight) / 2)
                 }
+                if engine.levelNumber == 74 && !duplicateNoteSeen && !engine.won {
+                    duplicateColorNote
+                }
                 if engine.showWinOverlay {
                     winOverlay
                 }
             }
             .onAppear {
+                if completedBefore == nil {
+                    completedBefore = CabinetRestoration.completedLevels(
+                        stars: progress.stars, unlocked: progress.unlocked,
+                        totalLevels: LevelGenerator.totalLevels)
+                }
                 SoundManager.shared.enabled = soundOn
                 if scene == nil {
                     let s = BoardScene(size: geo.size, engine: engine)
@@ -138,6 +158,7 @@ struct GameView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showBoosterShop) { BoosterShopView() }
+            .sheet(isPresented: $showCollection) { CollectionView() }
             .onChange(of: engine.tubes) { _, _ in deadEndDismissed = false }
             .alert("Out of Magic Pours", isPresented: $showMagicAdOffer) {
                 Button("Watch Ad for Free") {
@@ -243,7 +264,8 @@ struct GameView: View {
                     .background(Color.white.opacity(0.15))
                     .clipShape(Circle())
             }
-            .accessibilityLabel("Booster Shop")
+            .accessibilityLabel("Boosters")
+            .accessibilityIdentifier("boosters-button")
             Button {
                 soundOn.toggle()
                 ProgressStore.shared.soundEnabled = soundOn
@@ -346,7 +368,7 @@ struct GameView: View {
                             .accessibilityIdentifier("win-reward")
                         if reward.leveledUp {
                             VStack(spacing: 4) {
-                                Text("Level Up! You reached Level \(reward.newLevel)")
+                                Text("Level Up! You reached Apothecary Level \(reward.newLevel)")
                                     .font(.headline)
                                     .foregroundColor(.white)
                                     .accessibilityIdentifier("level-up-celebration")
@@ -358,7 +380,14 @@ struct GameView: View {
                             .background(Color.white.opacity(0.12))
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
-                    } else if engine.isDaily {
+                    }
+                    if let piece = newlyRestoredPiece {
+                        Label("Cabinet restored: \(piece.name)", systemImage: piece.icon)
+                            .font(.subheadline.bold())
+                            .foregroundColor(Color(hex: 0xFFD60A))
+                            .accessibilityIdentifier("win-restoration")
+                    }
+                    if engine.lastReward == nil && engine.isDaily {
                         // Replay after today's daily was already completed: stars
                         // still count, but the reward was paid once only.
                         Text("Already claimed today — replay for fun, no extra reward.")
@@ -422,6 +451,47 @@ struct GameView: View {
         let stars = String(repeating: "⭐", count: engine.lastStars)
         let streak = dailyStore?.dailyStreak ?? 0
         return "Tidy Up! Daily \(DailyStore.dayLabel()): \(stars) in \(engine.moves) pours, \(engine.hintsUsed) hints, 🔥 \(streak)-day streak. Can you beat it?"
+    }
+
+    /// The restoration piece this win crossed, if any.
+    private var newlyRestoredPiece: RestorationPiece? {
+        guard !engine.isDaily, let before = completedBefore else { return nil }
+        let after = CabinetRestoration.completedLevels(
+            stars: progress.stars, unlocked: progress.unlocked,
+            totalLevels: LevelGenerator.totalLevels)
+        return CabinetRestoration.newlyRestored(before: before, after: after)
+    }
+
+    /// First duplicate-color board (level 74): two tubes share one
+    /// color and BOTH must end full. One line, dismissible, shown
+    /// once — the board itself is the teacher after that.
+    private var duplicateColorNote: some View {
+        VStack {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle.fill")
+                    .foregroundColor(Color(hex: 0xFFD60A))
+                Text("New twist: two bottles share a color — both must end full.")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                    .accessibilityIdentifier("duplicate-color-note")
+                Button {
+                    duplicateNoteSeen = true
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.bold())
+                        .foregroundColor(.white.opacity(0.8))
+                        .frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Dismiss note")
+                .accessibilityIdentifier("duplicate-note-dismiss")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color(hex: 0x67412B).opacity(0.95))
+            .clipShape(Capsule())
+            .padding(.top, Self.hudHeight + 6)
+            Spacer()
+        }
     }
 
     private func returnToLevels() {

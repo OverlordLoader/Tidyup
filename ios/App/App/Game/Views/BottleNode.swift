@@ -246,11 +246,16 @@ final class BottleNode: SKNode {
     private var glowNode: SKSpriteNode!
     private var hintGlowNode: SKSpriteNode!
     private var corkNode: SKNode?
+    private var labelNode: SKNode?
     private var home: CGPoint = .zero
 
     private var neckW: CGFloat { tubeW * 0.52 }
     private var neckBaseY: CGFloat { tubeH - 16 }
     private var neckTopY: CGFloat { tubeH - 3 }
+    /// Where the round shoulder starts curving in from the straight
+    /// body wall (mock's apothecary bottle, not a test tube): the
+    /// curve spans the top ~0.34 bottle-widths below the neck base.
+    private var shoulderY: CGFloat { neckBaseY - tubeW * 0.34 }
 
     init(index: Int, tubeW: CGFloat, segH: CGFloat) {
         self.index = index
@@ -291,20 +296,27 @@ final class BottleNode: SKNode {
         hintGlowNode.zPosition = -1
         addChild(hintGlowNode)
 
-        // Glass back: body with rounded bottom corners, shoulders, and a
-        // narrower open neck. One path, so the silhouette reads as one
-        // bottle, not a tube with a box on top.
+        // Glass back: body with rounded bottom corners, ROUND
+        // shoulders curving into a narrower open neck (the mock's
+        // apothecary bottle). The old straight horizontal shoulder
+        // line read as a test tube with a box on top; quadratic
+        // curves with the control point at the old corner give the
+        // shoulder its dome. One path, one silhouette.
         let glassPath = CGMutablePath()
         glassPath.move(to: CGPoint(x: -w / 2 + r, y: 0))
         glassPath.addLine(to: CGPoint(x: w / 2 - r, y: 0))
         glassPath.addArc(center: CGPoint(x: w / 2 - r, y: r), radius: r,
                          startAngle: -.pi / 2, endAngle: 0, clockwise: false)
-        glassPath.addLine(to: CGPoint(x: w / 2, y: neckBaseY))
-        glassPath.addLine(to: CGPoint(x: neckW / 2, y: neckBaseY))
+        glassPath.addLine(to: CGPoint(x: w / 2, y: shoulderY))
+        glassPath.addQuadCurve(
+            to: CGPoint(x: neckW / 2, y: neckBaseY),
+            control: CGPoint(x: w / 2, y: neckBaseY - w * 0.04))
         glassPath.addLine(to: CGPoint(x: neckW / 2, y: neckTopY))
         glassPath.addLine(to: CGPoint(x: -neckW / 2, y: neckTopY))
         glassPath.addLine(to: CGPoint(x: -neckW / 2, y: neckBaseY))
-        glassPath.addLine(to: CGPoint(x: -w / 2, y: neckBaseY))
+        glassPath.addQuadCurve(
+            to: CGPoint(x: -w / 2, y: shoulderY),
+            control: CGPoint(x: -w / 2, y: neckBaseY - w * 0.04))
         glassPath.addLine(to: CGPoint(x: -w / 2, y: r))
         glassPath.addArc(center: CGPoint(x: -w / 2 + r, y: r), radius: r,
                          startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
@@ -332,14 +344,16 @@ final class BottleNode: SKNode {
         // the old absolute offsets put the glint dead center on the
         // liquid and the right streak inside the liquid's right edge.
         let stripe = SKShapeNode(rect: CGRect(x: -w / 2 + w * 0.15, y: 16,
-                                              width: max(3, w * 0.09), height: h - 40),
+                                              width: max(3, w * 0.09),
+                                              height: max(20, shoulderY - 22)),
                                  cornerRadius: 3)
         stripe.fillColor = UIColor(white: 1, alpha: 0.20)
         stripe.strokeColor = .clear
         stripe.zPosition = 11
         addChild(stripe)
-        let glint = SKShapeNode(rect: CGRect(x: -w / 2 + w * 0.30, y: h - 70,
-                                             width: max(2, w * 0.045), height: 44),
+        let glint = SKShapeNode(rect: CGRect(x: -w / 2 + w * 0.30,
+                                             y: shoulderY - 48,
+                                             width: max(2, w * 0.045), height: 40),
                                 cornerRadius: 1.5)
         glint.fillColor = UIColor(white: 1, alpha: 0.35)
         glint.strokeColor = .clear
@@ -348,7 +362,8 @@ final class BottleNode: SKNode {
         // Fainter streak down the right side, so the glass reads as a
         // rounded volume rather than a flat pane.
         let rightStreak = SKShapeNode(rect: CGRect(x: w / 2 - w * 0.21, y: 24,
-                                                   width: max(1.5, w * 0.03), height: h - 60),
+                                                   width: max(1.5, w * 0.03),
+                                                   height: max(20, shoulderY - 34)),
                                       cornerRadius: 1)
         rightStreak.fillColor = UIColor(white: 1, alpha: 0.22)
         rightStreak.strokeColor = .clear
@@ -360,12 +375,32 @@ final class BottleNode: SKNode {
         // with the same proportional inset as the liquid (Claude #1).
         crop = SKCropNode()
         let inset = LiquidRenderer.inset(for: w)
+        // Interior mask mirrors the glass: rounded base, straight
+        // walls, round shoulders curving into the neck — so liquid
+        // never pokes through the shoulder dome at full fill.
+        let iw = w - 2 * inset
         let maskPath = CGMutablePath()
-        maskPath.addRoundedRect(
-            in: CGRect(x: -w / 2 + inset, y: inset, width: w - 2 * inset, height: neckBaseY - inset),
-            cornerWidth: (w - 2 * inset) * 0.22, cornerHeight: (w - 2 * inset) * 0.22)
-        maskPath.addRect(CGRect(x: -neckW / 2 + 4, y: neckBaseY - 4,
-                                width: neckW - 8, height: neckTopY - neckBaseY + 4))
+        let mr = iw * 0.22
+        maskPath.move(to: CGPoint(x: -iw / 2 + mr, y: inset))
+        maskPath.addLine(to: CGPoint(x: iw / 2 - mr, y: inset))
+        maskPath.addArc(center: CGPoint(x: iw / 2 - mr, y: inset + mr),
+                        radius: mr, startAngle: -.pi / 2, endAngle: 0,
+                        clockwise: false)
+        maskPath.addLine(to: CGPoint(x: iw / 2, y: shoulderY))
+        maskPath.addQuadCurve(
+            to: CGPoint(x: neckW / 2 - 4, y: neckBaseY),
+            control: CGPoint(x: iw / 2, y: neckBaseY - w * 0.04))
+        maskPath.addLine(to: CGPoint(x: neckW / 2 - 4, y: neckTopY))
+        maskPath.addLine(to: CGPoint(x: -neckW / 2 + 4, y: neckTopY))
+        maskPath.addLine(to: CGPoint(x: -neckW / 2 + 4, y: neckBaseY))
+        maskPath.addQuadCurve(
+            to: CGPoint(x: -iw / 2, y: shoulderY),
+            control: CGPoint(x: -iw / 2, y: neckBaseY - w * 0.04))
+        maskPath.addLine(to: CGPoint(x: -iw / 2, y: inset + mr))
+        maskPath.addArc(center: CGPoint(x: -iw / 2 + mr, y: inset + mr),
+                        radius: mr, startAngle: .pi, endAngle: 3 * .pi / 2,
+                        clockwise: false)
+        maskPath.closeSubpath()
         let mask = SKShapeNode(path: maskPath)
         mask.fillColor = .white
         mask.strokeColor = .clear
@@ -427,8 +462,11 @@ final class BottleNode: SKNode {
         guard corked else {
             corkNode?.removeFromParent()
             corkNode = nil
+            labelNode?.removeFromParent()
+            labelNode = nil
             return
         }
+        setCompletionLabel(animate: animate)
         guard corkNode == nil else { return }
         let node = SKNode()
         node.position = CGPoint(x: 0, y: neckTopY + 4)
@@ -458,6 +496,58 @@ final class BottleNode: SKNode {
             node.setScale(0.01)
             node.run(.sequence([
                 .scale(to: 1.12, duration: 0.12),
+                .scale(to: 1.0, duration: 0.12),
+            ]))
+        }
+    }
+
+    /// The completion label: a small parchment tag with a brass check,
+    /// tied on the bottle front when it is finished — the permanent
+    /// "done" read alongside the cork, so a completed bottle is
+    /// identifiable at a glance in a dense 13-bottle board, not only
+    /// during the completion sparkle. Visual only; Undo removes it
+    /// with the cork (renderAll re-asserts both from the model).
+    private func setCompletionLabel(animate: Bool) {
+        guard labelNode == nil else { return }
+        let w = tubeW
+        let tagW = max(20, w * 0.52)
+        let tagH = max(14, w * 0.34)
+        let node = SKNode()
+        node.position = CGPoint(x: 0, y: segH * 1.6)
+        node.zRotation = -0.06
+        let tag = SKShapeNode(
+            rect: CGRect(x: -tagW / 2, y: -tagH / 2, width: tagW, height: tagH),
+            cornerRadius: 4)
+        tag.fillColor = UIColor(hex: CabinetTheme.honeyOak.parchment)
+        tag.strokeColor = UIColor(hex: CabinetTheme.honeyOak.brassDark)
+        tag.lineWidth = 1.2
+        node.addChild(tag)
+        // Brass check, drawn as two strokes (no font dependency).
+        let check = CGMutablePath()
+        check.move(to: CGPoint(x: -tagW * 0.22, y: 0))
+        check.addLine(to: CGPoint(x: -tagW * 0.05, y: -tagH * 0.22))
+        check.addLine(to: CGPoint(x: tagW * 0.24, y: tagH * 0.24))
+        let checkNode = SKShapeNode(path: check)
+        checkNode.strokeColor = UIColor(hex: CabinetTheme.honeyOak.brassDark)
+        checkNode.lineWidth = max(2, w * 0.05)
+        checkNode.lineCap = .round
+        checkNode.lineJoin = .round
+        checkNode.fillColor = .clear
+        node.addChild(checkNode)
+        // String hole dot at the tag's left edge.
+        let hole = SKShapeNode(circleOfRadius: max(1.6, w * 0.035))
+        hole.position = CGPoint(x: -tagW / 2 + 4, y: 0)
+        hole.fillColor = UIColor(hex: CabinetTheme.honeyOak.deepWood)
+        hole.strokeColor = .clear
+        node.addChild(hole)
+        node.zPosition = 14
+        addChild(node)
+        labelNode = node
+        if animate {
+            node.setScale(0.01)
+            node.run(.sequence([
+                .wait(forDuration: 0.1),
+                .scale(to: 1.1, duration: 0.12),
                 .scale(to: 1.0, duration: 0.12),
             ]))
         }
