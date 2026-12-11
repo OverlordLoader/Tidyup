@@ -525,7 +525,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
         // "Stuck!" on a fresh board would break the no-fail promise.
         // Magic Pour plan availability (2,000 nodes) is printed, not
         // asserted: nil only disables the booster, never charges it.
-        var bandPars: [[Int]] = [[], [], [], []]
+        var bandPars: [[Int]] = [[], [], []]
         var slowestGenerate: (index: Int, seconds: Double) = (-1, 0)
         for index in 0..<LevelGenerator.totalLevels {
             let t0 = Date()
@@ -537,8 +537,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
             switch index {
             case 50..<62: bandPars[0].append(def.par)
             case 62..<74: bandPars[1].append(def.par)
-            case 74..<88: bandPars[2].append(def.par)
-            case 88..<100: bandPars[3].append(def.par)
+            case 74..<100: bandPars[2].append(def.par)
             default: break
             }
         }

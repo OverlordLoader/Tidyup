@@ -51,8 +51,11 @@ enum LevelGenerator {
         case 44..<50: return (8, 0, 1)
         case 50..<62: return (9, 0, 2)
         case 62..<74: return (10, 0, 2)
-        case 74..<88: return (10, 1, 2)
-        default: return (10, 2, 1)
+        // Top band measured, not assumed: (10, 2, 1) dealt shallower
+        // than (10, 1, 2) — one empty starves the reverse shuffle
+        // (band mean par 32.0 vs 34.9, CI 48741515095) — so the ladder
+        // tops out at one duplicate with two empties, par climbing.
+        default: return (10, 1, 2)
         }
     }
 
@@ -71,18 +74,16 @@ enum LevelGenerator {
 
     static func generate(index: Int) -> LevelDef {
         // Dense bands (index >= 50): legal reverse moves exhaust well
-        // before targetMoves, and the 1-empty final band exhausts
-        // soonest — first-deal pars measured 27.0/29.6/31.7/29.8 mean
-        // across bands, i.e. the top band played shallower than the one
-        // below it. Bounded best-of-salts retry with a per-band par
-        // floor restores the climb; deterministic (seed + salt), and
-        // levels 0-49 keep the original first-deal path byte-identical.
+        // before targetMoves, so first-deal pars plateau (measured
+        // 27.0/29.6/31.7 mean across bands). Bounded best-of-salts
+        // retry with a per-band par floor restores the climb;
+        // deterministic (seed + salt), and levels 0-49 keep the
+        // original first-deal path byte-identical.
         let parFloor: Int
         switch index {
         case 50..<62: parFloor = 28
         case 62..<74: parFloor = 31
-        case 74..<88: parFloor = 34
-        case 88...: parFloor = 37
+        case 74...: parFloor = 34
         default: parFloor = 0
         }
         var salt: UInt64 = 0
@@ -92,8 +93,7 @@ enum LevelGenerator {
             let (colors, duplicates, emptyTubes) = config(for: index)
             if let deal = shuffled(colorIds: colorTubes(colors: colors, duplicates: duplicates),
                                    emptyTubes: emptyTubes,
-                                   targetMoves: 10 + index * 2,
-                                   deepScramble: parFloor > 0, rng: &rng) {
+                                   targetMoves: 10 + index * 2, rng: &rng) {
                 if deal.par >= parFloor {
                     return LevelDef(index: index, tubes: deal.tubes, par: deal.par)
                 }
@@ -133,7 +133,6 @@ enum LevelGenerator {
     /// replayed through the real gameplay rules, and the deal is accepted only
     /// if every inverse is legal and the board ends solved.
     private static func shuffled(colorIds: [Int], emptyTubes: Int, targetMoves: Int,
-                                 deepScramble: Bool = false,
                                  rng: inout SeededRNG) -> (tubes: [TubeState], par: Int)? {
         let total = colorIds.count + emptyTubes
         var tubes: [TubeState] = colorIds.map { color in
@@ -146,49 +145,9 @@ enum LevelGenerator {
         // An attempt target, not a guaranteed shuffle length: legal reverse
         // moves can exhaust earlier. Difficulty primarily changes color/spare
         // counts; preserve the shipped deterministic deals and generous par.
-        //
-        // Dense bands (deepScramble) choose each reverse move greedily —
-        // the move leaving the most legal reverse moves next, rng breaking
-        // ties — because random choice exhausts the move set early when
-        // empties are scarce (the 1-empty top band dealt shallower than
-        // the band below it). Same constraints, same certification;
-        // levels 0-49 and the daily keep the original random path.
-        func legalReverseMoves(_ state: [TubeState], last: ReverseMove?) -> [ReverseMove] {
-            var moves: [ReverseMove] = []
-            for s in state.indices where !state[s].isEmpty {
-                let color = state[s].segments.last!
-                let below = state[s].segments.dropLast().last
-                guard below == nil || below == color else { continue }
-                for d in state.indices where d != s && !state[d].isFull {
-                    if let last, last.from == d && last.to == s { continue }
-                    if state[d].topColor == color { continue }
-                    moves.append(ReverseMove(from: s, to: d, color: color))
-                }
-            }
-            return moves
-        }
         var attempts = 0
         while reverse.count < targetMoves && attempts < targetMoves * 100 {
             attempts += 1
-            if deepScramble {
-                let moves = legalReverseMoves(tubes, last: reverse.last)
-                guard !moves.isEmpty else { break }
-                var bestScore = -1
-                var best: [ReverseMove] = []
-                for move in moves {
-                    var next = tubes
-                    next[move.from].segments.removeLast()
-                    next[move.to].segments.append(move.color)
-                    let score = legalReverseMoves(next, last: move).count
-                    if score > bestScore { bestScore = score; best = [move] }
-                    else if score == bestScore { best.append(move) }
-                }
-                let move = best[Int.random(in: 0..<best.count, using: &rng)]
-                tubes[move.from].segments.removeLast()
-                tubes[move.to].segments.append(move.color)
-                reverse.append(move)
-                continue
-            }
             let s = Int.random(in: 0..<total, using: &rng)
             let d = Int.random(in: 0..<total, using: &rng)
             if s == d { continue }
