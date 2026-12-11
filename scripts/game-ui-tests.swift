@@ -329,6 +329,9 @@ final class GameFlowUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             captureFullFrame("completed-bottle")
             captureFullFrame("completed-bottle-fullframe")
+            // Completion neck-tag close state (r3 evidence gap:
+            // no capture demonstrated the tag at the neck).
+            captureFullFrame("neck-tag")
             completedBottle = true
         } else {
             for move in solution.dropFirst(2).prefix(8) {
@@ -338,6 +341,7 @@ final class GameFlowUITests: XCTestCase {
                     Thread.sleep(forTimeInterval: 2)
                     captureFullFrame("completed-bottle")
                     captureFullFrame("completed-bottle-fullframe")
+                    captureFullFrame("neck-tag")
                     completedBottle = true
                     break
                 }
@@ -846,6 +850,8 @@ final class GameFlowUITests: XCTestCase {
         // dealt level carries a color with 8 segments.
         XCTAssertTrue(app.buttons["tube-12"].exists,
                       "level 75 deals 13 bottles")
+        XCTAssertFalse(app.buttons["tube-13"].exists,
+                       "level 75 deals EXACTLY 13 bottles, not 14+")
         let dealt = LevelGenerator.generate(index: 74).tubes
         let colorCounts = Dictionary(grouping: dealt.flatMap(\.segments), by: { $0 })
         XCTAssertTrue(colorCounts.values.contains { $0.count == 8 },
@@ -860,6 +866,41 @@ final class GameFlowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["duplicate-color-note"].exists)
         app.buttons["Back to levels"].tap()
         ready(app.buttons["level-2"])
+    }
+
+    /// Restoration before/after captures (r3 evidence gaps: the
+    /// bare 0/10 cabinet and the 10/10 Master Cabinet were never
+    /// captured). Seeded via the DEBUG-only
+    /// -tidyup.uiCompletedLevels launch argument (in-memory,
+    /// never saved); nothing here wins or spends, so later
+    /// tests' fresh-economy expectations still hold.
+    func testCabinetRestorationBeforeAfterCaptures() throws {
+        for (completed, name) in [(0, "restoration-0of10"),
+                                  (100, "restoration-10of10")] {
+            app.terminate()
+            app.launchArguments = ["--ui-testing",
+                                   "-tidyup.store.magicPour", "2",
+                                   "-tidyup.uiCompletedLevels", "\(completed)"]
+            app.launch()
+            XCUIDevice.shared.orientation = .landscapeLeft
+            ready(app.buttons["Play"])
+            app.buttons["levels"].tap()
+            ready(app.buttons["level-1"])
+            app.buttons["level-1"].tap()
+            ready(app.buttons["tube-0"])
+            let card = app.buttons["restoration-card"]
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            let pieces = completed == 0 ? 0 : 10
+            XCTAssertTrue(card.label.contains("\(pieces) of 10 pieces restored"),
+                          "\(name) reads \(pieces)/10: \(card.label)")
+            Thread.sleep(forTimeInterval: 1)
+            captureFullFrame(name)
+            if completed == 0 {
+                captureFullFrame("level-1")
+            }
+            app.buttons["Back to levels"].tap()
+            ready(app.buttons["level-1"])
+        }
     }
 
     func testCabinetStartupLayout() throws {

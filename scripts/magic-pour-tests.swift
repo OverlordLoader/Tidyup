@@ -372,7 +372,8 @@ enum Haptics { static func tap() {}; static func complete() {} }
             shuffleStock -= 1
             return true
         }
-        check(pkgEngine.shuffle(authorize: shuffleCharge), "Shuffle applies after a pour")
+        check(pkgEngine.shuffle(authorize: shuffleCharge), "Shuffle certification starts after a pour")
+        pkgEngine.flushShuffleCertification()
         check(shuffleCharges == 1 && shuffleStock == 0, "Exactly one shuffle debit")
         check(pkgEngine.tubes != shuffleBefore, "Shuffle changes the board")
         check(histogram(pkgEngine.tubes) == histogram(shuffleBefore), "Shuffle conserves every color")
@@ -490,13 +491,12 @@ enum Haptics { static func tap() {}; static func complete() {} }
             (CGSize(width: 874, height: 402), CGFloat(62), CGFloat(62), CGFloat(21)),
             (CGSize(width: 667, height: 375), CGFloat(0), CGFloat(0), CGFloat(0)),
         ] {
-            let panelWidth: CGFloat = 240
-            let hudHeight: CGFloat = 52
-            let safeHeight = screen.height - bottomInset
-            let boardWidth = screen.width - panelWidth - ((leading + trailing) > 0 ? 8 : 2)
-            let playRect = CGRect(x: 0, y: bottomInset,
-                                  width: boardWidth,
-                                  height: safeHeight - hudHeight)
+            // Production formula, not a hand mirror (r3 D8).
+            let safeSize = CGSize(width: screen.width - leading - trailing,
+                                  height: screen.height - bottomInset)
+            let playRect = BoardGeometry.playRect(
+                safeSize: safeSize, leadingInset: leading,
+                trailingInset: trailing, bottomInset: bottomInset)
             for index in 0..<LevelGenerator.totalLevels {
                 let count = LevelGenerator.generate(index: index).tubes.count
                 for tubes in [count, count + 1] {

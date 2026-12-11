@@ -31,6 +31,24 @@ final class ProgressStore: ObservableObject {
             self.stars = [:]
         }
         self.soundEnabled = defaults.object(forKey: Keys.sound) as? Bool ?? true
+        #if DEBUG
+        // UI-test seed: `-tidyup.uiCompletedLevels N` presents N
+        // completed levels (0 = bare cabinet, 100 = Master
+        // Cabinet) for restoration captures. In-memory only —
+        // never saved — and DEBUG-only, so no shipped build can
+        // be seeded. The unlocked launch-arg alone caps at 99
+        // completed (sequential derivation), so 10/10 was
+        // previously uncapturable.
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--ui-testing"),
+           let i = args.firstIndex(of: "-tidyup.uiCompletedLevels"),
+           i + 1 < args.count, let n = Int(args[i + 1]) {
+            let completed = min(max(n, 0), LevelGenerator.totalLevels)
+            self.stars = Dictionary(uniqueKeysWithValues:
+                (0..<completed).map { ($0, 1) })
+            self.unlocked = min(completed + 1, LevelGenerator.totalLevels)
+        }
+        #endif
     }
 
     func stars(for level: Int) -> Int { stars[level] ?? 0 }
