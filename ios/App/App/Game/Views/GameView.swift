@@ -116,9 +116,7 @@ struct GameView: View {
                                 - Self.sidePanelWidth / 2,
                               y: (geo.size.height - Self.hudHeight) / 2)
                 }
-                if engine.levelNumber == 75 && !engine.isDaily
-                    && LevelGenerator.config(for: engine.levelIndex).duplicates > 0
-                    && !duplicateNoteSeen && !engine.won {
+                if duplicateNoteVisible {
                     duplicateColorNote
                 }
                 if engine.showWinOverlay {
@@ -148,9 +146,21 @@ struct GameView: View {
             .onChange(of: geo.safeAreaInsets) { _, _ in
                 scene?.updatePlayRect(playRect(for: geo.size, insets: geo.safeAreaInsets))
             }
+            // Dismissing the duplicate note releases its reserved
+            // strip; the cabinet grows back to full height.
+            .onChange(of: duplicateNoteSeen) { _, _ in
+                scene?.updatePlayRect(playRect(for: geo.size, insets: geo.safeAreaInsets))
+            }
             .onChange(of: progress.stars) { _, _ in refreshRestoration() }
             .onChange(of: progress.unlocked) { _, _ in refreshRestoration() }
             .onChange(of: engine.won) { _, won in
+                if !won {
+                    // Replay: re-baseline, so "Cabinet restored"
+                    // does not repeat on every replay win (r3 R5).
+                    completedBefore = CabinetRestoration.completedLevels(
+                        stars: progress.stars, unlocked: progress.unlocked,
+                        totalLevels: LevelGenerator.totalLevels)
+                }
                 refreshRestoration()
                 if won {
                     AdsManager.shared.recordLevelCompleted()
@@ -348,8 +358,14 @@ struct GameView: View {
             } else { showBoosterShop = true }
         case .shuffle:
             if store.shuffleCount > 0 {
-                if !engine.shuffle(authorize: { store.consumeBooster(.shuffle) }) {
-                    store.lastError = "No safe shuffle found for this board. Try a pour first — shuffling can't help yet."
+                // Certification is async now (off-main, spinner on
+                // the cell); the debit happens only if a certified
+                // plan applies. Only a genuine all-miss alerts —
+                // a stale drop (board changed meanwhile) is silent.
+                engine.shuffle(authorize: { store.consumeBooster(.shuffle) }) { result in
+                    if result == .noSafeShuffle {
+                        store.lastError = "No safe shuffle found for this board. Try a pour first — shuffling can't help yet."
+                    }
                 }
             } else { showBoosterShop = true }
         case .extraBottle:
@@ -494,9 +510,19 @@ struct GameView: View {
         return CabinetRestoration.newlyRestored(before: before, after: after)
     }
 
+    /// The duplicate-color note is up: level 75 first contact.
+    private var duplicateNoteVisible: Bool {
+        engine.levelNumber == 75 && !engine.isDaily
+            && LevelGenerator.config(for: engine.levelIndex).duplicates > 0
+            && !duplicateNoteSeen && !engine.won
+    }
+
     /// First duplicate-color board (level 75): two tubes share one
     /// color and BOTH must end full. One line, dismissible, shown
-    /// once — the board itself is the teacher after that.
+    /// once — the board itself is the teacher after that. The
+    /// board RESERVES a strip for it (playRect topReserve) instead
+    /// of the capsule covering the top liquid band it is teaching
+    /// the player to scan (r3 review D2).
     private var duplicateColorNote: some View {
         VStack {
             HStack(spacing: 8) {
@@ -521,7 +547,7 @@ struct GameView: View {
             .padding(.vertical, 8)
             .background(Color(hex: 0x67412B).opacity(0.95))
             .clipShape(Capsule())
-            .padding(.top, Self.hudHeight + 6)
+            .padding(.top, Self.hudHeight + 2)
             Spacer()
         }
         // Keep the capsule over the cabinet, never over the panel's
@@ -538,38 +564,26 @@ struct GameView: View {
 
     // MARK: - Landscape geometry
 
-    /// The side panel's fixed width and the HUD's fixed height. The HUD's
-    /// content is 44pt buttons + 8pt of top padding, so 52pt exactly.
-    /// The panel is 240pt of the 874pt landscape width (27.5%, inside
-    /// the file's 24-28% target — the old 320pt was 37% and squeezed
-    /// the board). The board gets everything else.
-    private static let sidePanelWidth: CGFloat = 240
-    private static let hudHeight: CGFloat = 52
+    /// The side panel's fixed width and the HUD's fixed height,
+    /// shared with the native geometry checks via BoardGeometry
+    /// (r3 review D8: no hand-mirrored formula in tests).
+    private static let sidePanelWidth = BoardGeometry.sidePanelWidth
+    private static let hudHeight = BoardGeometry.hudHeight
 
     /// The board's sub-rect inside the full screen, in scene (y-up)
     /// coordinates. The side panel takes the trailing share and the HUD
     /// the top; the board gets the rest. Safe-area insets come from the
     /// GeometryReader, so the panel never sits under the camera cutout
-    /// and the tubes never slide under the panel.
+    /// and the tubes never slide under the panel. While the
+    /// duplicate-color note is up, its strip is reserved from the
+    /// board's top so the capsule never covers liquid.
     private func playRect(for size: CGSize, insets: EdgeInsets) -> CGRect {
-        // Edge-to-edge cabinet (r2 review fix 12): `size` is the
-        // SAFE-AREA size (750x381 on a 16 Pro) while the scene runs
-        // in window space (874x402). The cabinet now spans from the
-        // window's leading edge to 8pt short of the panel, and the
-        // panel sits flush at the trailing edge — reclaiming both
-        // 62pt safe-area wall strips (cabinet 502pt/57.4% ->
-        // 626pt/71.6% of width, the mock's 70-75%) with the panel
-        // width untouched. Bottle content stays inside the frame
-        // stiles (BoardLayout insets its row), so nothing tappable
-        // sits under the camera cutout. SE (no insets): the 8pt gap
-        // would break the 13/14-bottle cap, so inset-free phones
-        // keep a 2pt gap (there is no dead wall to reclaim there).
-        let panelGap: CGFloat = (insets.leading + insets.trailing) > 0 ? 8 : 2
-        let windowWidth = size.width + insets.leading + insets.trailing
-        let boardWidth = max(1, windowWidth - Self.sidePanelWidth - panelGap)
-        let boardHeight = max(1, size.height - Self.hudHeight)
-        return CGRect(x: 0, y: insets.bottom,
-                      width: boardWidth, height: boardHeight)
+        BoardGeometry.playRect(
+            safeSize: size,
+            leadingInset: insets.leading,
+            trailingInset: insets.trailing,
+            bottomInset: insets.bottom,
+            topReserve: duplicateNoteVisible ? 52 : 0)
     }
 
     /// Real touch targets and VoiceOver share the same rule entry point. The

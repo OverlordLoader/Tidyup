@@ -18,9 +18,12 @@ struct CollectionView: View {
         let theme = CabinetTheme.honeyOak
         let restored = CabinetRestoration.restoredPieces(completedLevels: completed)
         return NavigationStack {
-            ZStack {
-                CabinetBackground()
-                ScrollView {
+            // CabinetBackground as the ScrollView's background, not
+            // a ZStack sibling: its ignoresSafeArea expanded the
+            // stack and pushed content under the nav bar (the old
+            // magic .padding(.top, 36)) and behind the home
+            // indicator (r3 review D7 + residual).
+            ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(restored.count) of \(CabinetRestoration.pieces.count) pieces restored · \(completed) levels completed")
@@ -53,11 +56,9 @@ struct CollectionView: View {
                         }
                     }
                     .padding(16)
-                    // Clear the inline nav bar: the progress header
-                    // sat under the title/Done row in landscape.
-                    .padding(.top, 36)
                 }
-            }
+                .contentMargins(.bottom, 24, for: .scrollContent)
+                .background(CabinetBackground())
             .navigationTitle("Cabinet Restoration")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

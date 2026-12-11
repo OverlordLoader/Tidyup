@@ -124,7 +124,7 @@ struct SettingsView: View {
                         .foregroundColor(Color(hex: 0xFF8A00))
                 } else {
                     if store.productsLoading { ProgressView().scaleEffect(0.8) }
-                    else { Text("Unavailable").font(.caption).foregroundColor(.secondary) }
+                    else { Text("Off in this build").font(.caption).foregroundColor(.secondary) }
                 }
             }
             .padding(.vertical, 4)
@@ -157,7 +157,7 @@ struct SettingsView: View {
                         .foregroundColor(Color(hex: 0xFF8A00))
                 } else {
                     if store.productsLoading { ProgressView().scaleEffect(0.8) }
-                    else { Text("Unavailable").font(.caption).foregroundColor(.secondary) }
+                    else { Text("Off in this build").font(.caption).foregroundColor(.secondary) }
                 }
             }
             .padding(.vertical, 4)

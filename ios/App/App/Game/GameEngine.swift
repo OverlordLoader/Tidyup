@@ -42,6 +42,22 @@ final class GameEngine: ObservableObject {
     /// MATCH 7 — a spare holder tube was added this run. It stays for the
     /// rest of the level (undo never removes it) and vanishes on restart.
     @Published private(set) var extraBottleActive: Bool = false
+    /// Shuffle certification is running off the main thread (r3
+    /// review R1: up to 100 x 10,000-node searches used to freeze
+    /// the UI on tap). The panel shows a spinner and disables its
+    /// cells while this is true; stock is debited only when a
+    /// certified plan actually applies.
+    @Published private(set) var shuffleCertifying: Bool = false
+    /// A Magic Pour plan exists for the current board, as resolved
+    /// by the off-main dead-end check. `canMagicPour` reads this
+    /// instead of searching synchronously in a SwiftUI body.
+    @Published private(set) var magicPlanAvailable: Bool = false
+
+    /// One serial queue for all solver work (dead-end, shuffle
+    /// certification): searches never pile up concurrently on the
+    /// global queue burning CPU for stale boards (r3 review D5).
+    private let solverQueue = DispatchQueue(label: "tidyup.solver",
+                                            qos: .userInitiated)
 
     /// Solver budget for the dead-end rule. The Magic Pour cache
     /// (2,000 nodes) is consulted first; only when it finds no plan
@@ -71,7 +87,7 @@ final class GameEngine: ObservableObject {
         return result
     }
 
-    var canMagicPour: Bool { !busy && !won && plannedMagicPour() != nil }
+    var canMagicPour: Bool { !busy && !won && magicPlanAvailable }
 
     private let initial: [TubeState]
     private var history: [TurnSnapshot] = []
@@ -308,6 +324,21 @@ final class GameEngine: ObservableObject {
         onEvent?(.hintChanged)
     }
 
+    /// Outcome of an asynchronous shuffle certification.
+    enum ShuffleResult {
+        case applied
+        /// No certified mix found: never charged.
+        case noSafeShuffle
+        /// The board changed while certifying: dropped, never charged.
+        case stale
+    }
+
+    private var shuffleGeneration = 0
+    private var pendingShuffle: (generation: Int, snapshot: [TubeState],
+                                 authorize: () -> Bool,
+                                 completion: ((ShuffleResult) -> Void)?)?
+    private var shuffleWork: DispatchWorkItem?
+
     /// Re-mixes the board into a fresh order that can still be solved.
     /// Only incomplete, non-empty tubes re-mix; finished tubes stay locked,
     /// empty tubes stay empty, and every color total is conserved. The
@@ -315,11 +346,51 @@ final class GameEngine: ObservableObject {
     /// uncertified shuffle is never shown and never charged. Not a move,
     /// and it pushes no undo snapshot (undo restores the last pour's
     /// snapshot, which predates the shuffle).
+    ///
+    /// Certification runs OFF the main thread (r3 review R1: up to
+    /// 100 attempts x 10,000 nodes synchronously on tap was the
+    /// worst remaining main-thread hazard). Returns true when
+    /// certification started; `completion` reports the outcome on
+    /// the main thread. Authorization (the stock debit) happens
+    /// only when a certified plan applies to the unchanged board.
     @discardableResult
-    func shuffle(authorize: () -> Bool = { true }) -> Bool {
-        guard !busy, !won, !isSolved(tubes), let shuffled = shufflePlan(),
-              authorize() else { return false }
-        tubes = shuffled
+    func shuffle(authorize: @escaping () -> Bool = { true },
+                 completion: ((ShuffleResult) -> Void)? = nil) -> Bool {
+        guard !busy, !won, !shuffleCertifying, !isSolved(tubes) else {
+            return false
+        }
+        shuffleGeneration += 1
+        let generation = shuffleGeneration
+        let snapshot = tubes
+        pendingShuffle = (generation, snapshot, authorize, completion)
+        shuffleCertifying = true
+        let work = DispatchWorkItem { [weak self] in
+            let plan = Self.shufflePlan(from: snapshot)
+            DispatchQueue.main.async {
+                self?.finishShuffle(plan: plan, generation: generation)
+            }
+        }
+        shuffleWork = work
+        solverQueue.async(execute: work)
+        return true
+    }
+
+    /// Apply (or drop) a finished certification. Main thread only.
+    private func finishShuffle(plan: [TubeState]?, generation: Int) {
+        guard let pending = pendingShuffle,
+              pending.generation == generation else { return }
+        pendingShuffle = nil
+        shuffleWork = nil
+        shuffleCertifying = false
+        guard tubes == pending.snapshot, !won else {
+            pending.completion?(.stale)
+            return
+        }
+        guard let plan, pending.authorize() else {
+            pending.completion?(.noSafeShuffle)
+            return
+        }
+        tubes = plan
         selected = nil
         clearHint()
         refreshDeadEnd()
@@ -327,10 +398,35 @@ final class GameEngine: ObservableObject {
         SoundManager.shared.play(.click)
         Haptics.tap()
         onEvent?(.stateRestored)
-        return true
+        pending.completion?(.applied)
     }
 
-    private func shufflePlan() -> [TubeState]? {
+    /// Resolve any pending shuffle certification synchronously.
+    /// For tests: cancels the background work and certifies on the
+    /// spot, same verdict, same debit rule.
+    func flushShuffleCertification() {
+        guard let pending = pendingShuffle else { return }
+        shuffleWork?.cancel()
+        shuffleWork = nil
+        let plan = Self.shufflePlan(from: pending.snapshot)
+        finishShuffle(plan: plan, generation: pending.generation)
+    }
+
+    /// Invalidate a pending certification because the board is
+    /// about to change another way. The background result, when it
+    /// lands, finds no pending entry and is dropped uncharged.
+    private func cancelPendingShuffle() {
+        guard pendingShuffle != nil else { return }
+        shuffleGeneration += 1
+        shuffleWork?.cancel()
+        shuffleWork = nil
+        let completion = pendingShuffle?.completion
+        pendingShuffle = nil
+        shuffleCertifying = false
+        completion?(.stale)
+    }
+
+    private static func shufflePlan(from tubes: [TubeState]) -> [TubeState]? {
         let pool = tubes.indices.filter { !tubes[$0].isEmpty && !tubes[$0].isComplete }
         guard pool.count >= 2 else { return nil }
         let counts = pool.map { tubes[$0].segments.count }
@@ -352,7 +448,7 @@ final class GameEngine: ObservableObject {
                 offset += counts[k]
             }
             guard next != tubes, !isSolved(next) else { continue }
-            guard magicPourSolution(next, nodeLimit: Self.deadEndNodeLimit) != nil else { continue }
+            guard magicPourSolution(next, nodeLimit: deadEndNodeLimit) != nil else { continue }
             return next
         }
         return nil
@@ -386,27 +482,41 @@ final class GameEngine: ObservableObject {
     private var deadEndWork: DispatchWorkItem?
 
     /// The dead-end rule: the board is dead when no solution exists
-    /// from it. The cached Magic Pour plan (2,000 nodes) is consulted
-    /// first — a plan means the board is alive and no big search
-    /// runs. Only when no short plan exists does the 10,000-node
-    /// search run, OFF the main thread (r2 review D7: it used to run
-    /// synchronously per pour). Only a PROVEN dead board lights
-    /// "Stuck!": budget exhaustion is not proof (false-Stuck! risk).
-    /// The banner may land a beat after the pour; the board itself
-    /// never waits.
+    /// from it. The Magic Pour plan search (2,000 nodes) runs first
+    /// — a plan means the board is alive and no big search runs.
+    /// Only when no short plan exists does the 10,000-node search
+    /// run. BOTH stages run OFF the main thread on the serial
+    /// solver queue (r3 review R2/D5: the 2,000-node gate used to
+    /// run synchronously per pour, and the 10k stage piled up on
+    /// the concurrent global queue). Only a PROVEN dead board
+    /// lights "Stuck!": budget exhaustion is not proof (false-
+    /// Stuck! risk). The banner may land a beat after the pour;
+    /// the board itself never waits. A resolved plan also warms
+    /// the Magic Pour cache, so canMagicPour/hint never re-search.
     private func refreshDeadEnd() {
+        // Any board change invalidates a pending shuffle
+        // certification for the previous board.
+        cancelPendingShuffle()
         deadEndGeneration += 1
         deadEndWork?.cancel()
         deadEndWork = nil
         pendingDeadEndBoard = nil
+        magicPlanAvailable = false
         guard !won, !isSolved(tubes) else { deadEnd = false; return }
-        if plannedMagicPour() != nil { deadEnd = false; return }
+        // Cache hit: no search at all, verdict is immediate.
+        if let cache = magicCache, cache.board == tubes {
+            magicPlanAvailable = cache.result != nil
+            if cache.result != nil { deadEnd = false; return }
+        }
         let snapshot = tubes
         let generation = deadEndGeneration
         pendingDeadEndBoard = snapshot
         let work = DispatchWorkItem { [weak self] in
+            let plan = magicPourPlan(snapshot)
             let proven: Bool
-            if case .provenDead = magicPourSearch(
+            if plan != nil {
+                proven = false
+            } else if case .provenDead = magicPourSearch(
                 snapshot, nodeLimit: Self.deadEndNodeLimit, depthLimit: 128) {
                 proven = true
             } else {
@@ -417,11 +527,13 @@ final class GameEngine: ObservableObject {
                       self.tubes == snapshot else { return }
                 self.pendingDeadEndBoard = nil
                 self.deadEndWork = nil
+                self.magicCache = (snapshot, plan)
+                self.magicPlanAvailable = plan != nil
                 self.deadEnd = proven
             }
         }
         deadEndWork = work
-        DispatchQueue.global(qos: .userInitiated).async(execute: work)
+        solverQueue.async(execute: work)
     }
 
     /// Resolve any pending dead-end search synchronously. For tests
@@ -435,9 +547,14 @@ final class GameEngine: ObservableObject {
         deadEndGeneration += 1
         guard tubes == snapshot, !won, !isSolved(tubes) else {
             deadEnd = false
+            magicPlanAvailable = false
             return
         }
-        if case .provenDead = magicPourSearch(
+        let plan = plannedMagicPour()
+        magicPlanAvailable = plan != nil
+        if plan != nil {
+            deadEnd = false
+        } else if case .provenDead = magicPourSearch(
             snapshot, nodeLimit: Self.deadEndNodeLimit, depthLimit: 128) {
             deadEnd = true
         } else {

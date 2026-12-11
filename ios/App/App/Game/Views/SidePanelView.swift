@@ -243,9 +243,9 @@ struct GameSidePanel: View {
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14)
                 .stroke(Color(hex: 0xC8965D).opacity(0.45), lineWidth: 1))
-            .opacity(engine.busy || engine.won ? 0.55 : 1)
+            .opacity(engine.busy || engine.won || engine.shuffleCertifying ? 0.55 : 1)
         }
-        .disabled(engine.busy || engine.won)
+        .disabled(engine.busy || engine.won || engine.shuffleCertifying)
         .accessibilityLabel("Restart")
         .accessibilityHint("Start the level over. Free — no hearts, no cost.")
         .accessibilityIdentifier("panel-restart")
@@ -260,7 +260,9 @@ struct GameSidePanel: View {
     private func panelBoosterButton(kind: BoosterKind, compact: Bool = false) -> some View {
         let count = store.count(for: kind)
         let disabled: Bool = {
-            if engine.busy || engine.won { return true }
+            // While a shuffle certifies off-main, panel cells are
+            // disabled so no second spend races the pending debit.
+            if engine.busy || engine.won || engine.shuffleCertifying { return true }
             switch kind {
             case .undo: return !engine.canUndo
             case .hint: return isSolved(engine.tubes)
@@ -277,8 +279,14 @@ struct GameSidePanel: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 2) {
-                    Image(systemName: kind.icon)
-                        .font(compact ? .body.bold() : .title3.bold())
+                    if kind == .shuffle && engine.shuffleCertifying {
+                        ProgressView()
+                            .tint(ivoryText)
+                            .frame(height: compact ? 20 : 28)
+                    } else {
+                        Image(systemName: kind.icon)
+                            .font(compact ? .body.bold() : .title3.bold())
+                    }
                     Text(visibleName).font(.caption2.bold())
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
@@ -298,14 +306,17 @@ struct GameSidePanel: View {
                 .opacity(disabled ? 0.55 : 1)
                 // Small brass badge (r2 review): the 21pt saturated-
                 // yellow dot was the loudest element in the frame
-                // and read as an unread-notification marker.
+                // and read as an unread-notification marker. Offset
+                // INWARD: +4 clipped right-column badges (Hint,
+                // Magic Pour) at the panel's clipped trailing edge
+                // (r3 review).
                 Text("\(count)")
                     .font(.caption2.bold())
                     .foregroundColor(Color(hex: 0x2E2118))
                     .padding(3)
                     .background(count > 0 ? Color(hex: 0xF4D47C) : Color.white.opacity(0.45))
                     .clipShape(Circle())
-                    .offset(x: 4, y: -4)
+                    .offset(x: -4, y: -4)
             }
         }
         .disabled(disabled)
