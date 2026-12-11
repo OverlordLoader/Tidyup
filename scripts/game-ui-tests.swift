@@ -479,7 +479,7 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["levels"].tap()
         ready(app.buttons["level-2"])
         let starsText = app.staticTexts
-            .matching(NSPredicate(format: "label CONTAINS '/ 150'")).firstMatch.label
+            .matching(NSPredicate(format: "label CONTAINS '/ 300'")).firstMatch.label
         let totalStars = Int(starsText.split(separator: " ").first ?? "") ?? -1
         XCTAssertGreaterThanOrEqual(totalStars, 1)
         app.buttons["Stats"].tap()
@@ -1102,6 +1102,45 @@ final class GameFlowUITests: XCTestCase {
             frames.append(button.frame)
         }
         capture("level-50-layout")
+    }
+
+    /// Density decision (Dec 10): the ladder now runs to level 100,
+    /// capping at 13 bottles (7+6, two shelves) with the 240pt panel
+    /// permanently visible. Level 100 is the densest board: every tube
+    /// hittable at 44pt+, inside the screen, left of the panel, no
+    /// overlaps. Captures the 100-level grid and the dense board.
+    func testDenseLevelLayoutAndTouchTargets() throws {
+        app.terminate()
+        app.launchArguments += ["-tidyup.unlocked", "100"]
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        ready(app.buttons["Play"])
+        app.buttons["levels"].tap()
+        ready(app.buttons["level-2"])
+        capture("level-select-100")
+        for _ in 0..<12 where !app.buttons["level-100"].isHittable {
+            app.swipeUp()
+        }
+        ready(app.buttons["level-100"])
+        app.buttons["level-100"].tap()
+        ready(app.buttons["tube-0"])
+        XCTAssertTrue(app.staticTexts["Level 100"].exists)
+        let count = LevelGenerator.generate(index: 99).tubes.count
+        XCTAssertEqual(count, 13, "Densest board is 13 bottles (7+6)")
+        var frames: [CGRect] = []
+        let panel = container("side-panel")
+        XCTAssertTrue(panel.exists)
+        for index in 0..<count {
+            let button = app.buttons["tube-\(index)"]
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertTrue(app.frame.contains(button.frame))
+            XCTAssertLessThanOrEqual(button.frame.maxX, panel.frame.minX)
+            for other in frames { XCTAssertFalse(other.intersects(button.frame)) }
+            frames.append(button.frame)
+        }
+        capture("dense-level-layout")
+        captureFullFrame("dense-level-fullframe")
     }
 
     func testZSymbolsModeGlyphs() throws {

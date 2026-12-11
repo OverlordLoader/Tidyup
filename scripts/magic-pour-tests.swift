@@ -469,22 +469,33 @@ enum Haptics { static func tap() {}; static func complete() {} }
         check(!deadEngine.deadEnd, "The spare holder clears the banner state")
         check(deadEngine.tubes.count == deadTubeCount + 1, "Rescue adds exactly one tube")
 
-        // Package C landscape: the board lives in the play rect left of
-        // the side panel — iPhone 16 Pro landscape (852x393, 320pt panel,
-        // 52pt HUD, 21pt bottom safe area) and a smaller landscape phone
-        // (667x375). Every tube, including the +1 spare holder, stays
-        // inside the rect, and same-row touch targets stay 44pt+ apart.
-        for (screen, panelWidth, hudHeight, bottomInset) in [
-            (CGSize(width: 852, height: 393), CGFloat(320), CGFloat(52), CGFloat(21)),
-            (CGSize(width: 667, height: 375), CGFloat(320), CGFloat(52), CGFloat(21)),
+        // Package C landscape + density decision (Dec 10): the board
+        // lives in the play rect left of the 240pt side panel. Real
+        // geometry, mirroring GameView.playRect (board extends to 8pt
+        // short of the panel, floored at the legacy inset width):
+        // iPhone 16 Pro landscape 874x402 (62/62 side insets, 21 bottom)
+        // and iPhone SE landscape 667x375 (no insets — the binding
+        // device: 7 columns max, so the ladder caps at 13 bottles,
+        // 14 with the spare holder). Every tube, including the +1
+        // spare holder, stays inside the rect on at most two shelves,
+        // at the full 45pt floor width, touch targets 44pt+ apart.
+        for (screen, leading, trailing, bottomInset) in [
+            (CGSize(width: 874, height: 402), CGFloat(62), CGFloat(62), CGFloat(21)),
+            (CGSize(width: 667, height: 375), CGFloat(0), CGFloat(0), CGFloat(0)),
         ] {
-            let playRect = CGRect(x: 0, y: bottomInset,
-                                  width: screen.width - panelWidth,
+            let panelWidth: CGFloat = 240
+            let hudHeight: CGFloat = 52
+            let legacyWidth = screen.width - leading - trailing - panelWidth
+            let boardWidth = max(legacyWidth, screen.width - leading - panelWidth - 8)
+            let playRect = CGRect(x: leading, y: bottomInset,
+                                  width: boardWidth,
                                   height: screen.height - hudHeight - bottomInset)
             for index in 0..<LevelGenerator.totalLevels {
                 let count = LevelGenerator.generate(index: index).tubes.count
                 for tubes in [count, count + 1] {
                     let layout = BoardLayout(size: screen, count: tubes, playRect: playRect)
+                    let rows = Set(layout.positions.map { ($0.y * 10).rounded() }).count
+                    check(rows <= 2, "Density cap: at most two shelves")
                     for position in layout.positions {
                         check(position.x - layout.width / 2 >= playRect.minX - 0.1,
                               "Landscape tube fits left")
@@ -500,9 +511,47 @@ enum Haptics { static func tap() {}; static func complete() {} }
                         check(pair.1.x - pair.0.x >= 47.9,
                               "Landscape touch targets do not overlap")
                     }
-                    check(layout.width >= 36, "Landscape tubes stay readable, not slivers")
+                    check(layout.width >= 45, "Landscape tubes at the 45pt floor, not slivers")
                 }
             }
+        }
+
+        // Density bands: no 11th hue anywhere, par climbs across the
+        // new bands, and the dead-end oracle (10,000 nodes) still finds
+        // the certified solution on sampled dense boards — a false
+        // "Stuck!" on a fresh board would break the no-fail promise.
+        // Magic Pour plan availability (2,000 nodes) is printed, not
+        // asserted: nil only disables the booster, never charges it.
+        var bandPars: [[Int]] = [[], [], [], []]
+        var slowestGenerate: (index: Int, seconds: Double) = (-1, 0)
+        for index in 0..<LevelGenerator.totalLevels {
+            let t0 = Date()
+            let def = LevelGenerator.generate(index: index)
+            let dt = Date().timeIntervalSince(t0)
+            if dt > slowestGenerate.seconds { slowestGenerate = (index, dt) }
+            check(Set(def.tubes.flatMap(\.segments)).count <= ColorCatalog.names.count,
+                  "No 11th hue at level \(index + 1)")
+            switch index {
+            case 50..<62: bandPars[0].append(def.par)
+            case 62..<74: bandPars[1].append(def.par)
+            case 74..<88: bandPars[2].append(def.par)
+            case 88..<100: bandPars[3].append(def.par)
+            default: break
+            }
+        }
+        let bandMeans = bandPars.map { Double($0.reduce(0, +)) / Double($0.count) }
+        print("DENSITY: band mean pars \(bandMeans.map { String(format: "%.1f", $0) }); slowest generate level \(slowestGenerate.index + 1) \(String(format: "%.3f", slowestGenerate.seconds))s")
+        for i in 1..<bandMeans.count {
+            check(bandMeans[i] > bandMeans[i - 1], "Par climbs across density bands")
+        }
+        for index in [50, 61, 73, 87, 99] {
+            let tubes = LevelGenerator.generate(index: index).tubes
+            let t0 = Date()
+            let oracle = magicPourSolution(tubes, nodeLimit: GameEngine.deadEndNodeLimit)
+            let oracleDt = Date().timeIntervalSince(t0)
+            check(oracle != nil, "Dead-end oracle solves fresh level \(index + 1)")
+            let plan = magicPourPlan(tubes)
+            print("DENSITY: level \(index + 1) tubes=\(tubes.count) oracle=\(oracle?.count ?? -1) moves in \(String(format: "%.3f", oracleDt))s, magic plan \(plan == nil ? "nil" : "available")")
         }
 
         // MATCH 7: one atomic ledger for all five kinds.
@@ -603,6 +652,6 @@ enum Haptics { static func tap() {}; static func complete() {} }
         print("PASS: rules + engine + undo/debit; certified \(certified) generated boards; \(unavailable) bounded no-ops; \(Date().timeIntervalSince(started)) seconds")
         print("PASS: persisted runs, replay/restart/win, narrow/wide layouts, idempotent transactions, refunds and earned rewards")
         print("PASS: Package C — stocked boosters (Undo/Hint/Shuffle/Extra Bottle/Magic Pour), solver hint + certified shuffle, dead-end banner state + outs, 10 distinct color symbols, star thresholds + map totals")
-        print("PASS: Package C landscape — play-rect board fit on 852x393 and 667x375 (all levels, +1 spare holder), orientation lock is plist-only")
+        print("PASS: Package C landscape + density — play-rect board fit on 874x402 and 667x375 (all 100 levels, +1 spare holder, two shelves max, 45pt floor), orientation lock is plist-only")
     }
 }

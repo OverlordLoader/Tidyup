@@ -2,10 +2,11 @@ import SwiftUI
 
 /// Landscape level select (Package C-L): the cabinet-wood background,
 /// a compact header row (economy + stars total), and a WIDER grid —
-/// 8 columns of compact cells, all 50 levels reachable by scrolling.
+/// 8 columns of compact cells, all 100 levels reachable by scrolling.
 /// The purple-gradient vertical layout is gone; the identifiers
 /// (`level-N`), the lock cells, the Stats/Settings toolbar buttons,
-/// and the "/ 150" stars total text are unchanged.
+/// and the stars total text ("/ 300" since the density extension)
+/// are unchanged in shape.
 struct LevelSelectView: View {
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var meta = MetaStore.shared

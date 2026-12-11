@@ -24,28 +24,58 @@ struct SeededRNG: RandomNumberGenerator {
 // MARK: - Level generator
 
 enum LevelGenerator {
-    static let totalLevels = 50
+    static let totalLevels = 100
 
     /// Difficulty ramp: more colors, fewer empty tubes as levels progress.
     /// Levels 0-4 are tutorial-gentle (3 colors, 2 spare tubes).
-    static func config(for index: Int) -> (colors: Int, emptyTubes: Int) {
+    ///
+    /// Density decision (Dec 10, Henry delegated; Codex + Claude Code both
+    /// picked keeping the 240pt side panel): height binds the landscape
+    /// board, not width, so two shelves hold 7 bottles per row even on
+    /// the narrowest supported phone (SE) with the panel visible. The
+    /// ladder therefore caps at 13 starting bottles (7+6; 14 with the
+    /// +Bottle booster — Ball Sort's exact grid). Past 10 colors there
+    /// is no 11th hue (Palette/ColorCatalog wrap id % 10, which would
+    /// duplicate a color AND its colorblind symbol), so the top bands
+    /// add duplicate tubes: a hue with two legitimate homes. Levels
+    /// 0-49 are byte-identical deals — stars are stored per index, so
+    /// existing bands must never change.
+    static func config(for index: Int) -> (colors: Int, duplicates: Int, emptyTubes: Int) {
         switch index {
-        case 0..<5: return (3, 2)
-        case 5..<12: return (4, 2)
-        case 12..<20: return (5, 2)
-        case 20..<28: return (6, 2)
-        case 28..<36: return (6, 1)
-        case 36..<44: return (7, 1)
-        default: return (8, 1)
+        case 0..<5: return (3, 0, 2)
+        case 5..<12: return (4, 0, 2)
+        case 12..<20: return (5, 0, 2)
+        case 20..<28: return (6, 0, 2)
+        case 28..<36: return (6, 0, 1)
+        case 36..<44: return (7, 0, 1)
+        case 44..<50: return (8, 0, 1)
+        case 50..<62: return (9, 0, 2)
+        case 62..<74: return (10, 0, 2)
+        case 74..<88: return (10, 1, 2)
+        default: return (10, 2, 1)
         }
+    }
+
+    /// The color ids dealt as full tubes: every color once, plus one
+    /// extra tube for each duplicated color (spread across the palette
+    /// so twins are not neighbouring hues).
+    static func colorTubes(colors: Int, duplicates: Int) -> [Int] {
+        precondition(colors <= ColorCatalog.names.count,
+                     "No 11th hue: Palette/ColorCatalog wrap id % 10")
+        var ids = Array(0..<colors)
+        for d in 0..<duplicates {
+            ids.append((d * 5 + 2) % colors)
+        }
+        return ids
     }
 
     static func generate(index: Int) -> LevelDef {
         var salt: UInt64 = 0
         while true {
             var rng = SeededRNG(seed: UInt64(index &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0x1234_5678)
-            let (colors, emptyTubes) = config(for: index)
-            if let deal = shuffled(colors: colors, emptyTubes: emptyTubes,
+            let (colors, duplicates, emptyTubes) = config(for: index)
+            if let deal = shuffled(colorIds: colorTubes(colors: colors, duplicates: duplicates),
+                                   emptyTubes: emptyTubes,
                                    targetMoves: 10 + index * 2, rng: &rng) {
                 return LevelDef(index: index, tubes: deal.tubes, par: deal.par)
             }
@@ -61,7 +91,8 @@ enum LevelGenerator {
         var salt: UInt64 = 0
         while true {
             var rng = SeededRNG(seed: seed &+ salt)
-            if let deal = shuffled(colors: 4, emptyTubes: 2, targetMoves: 16, rng: &rng) {
+            if let deal = shuffled(colorIds: colorTubes(colors: 4, duplicates: 0),
+                                   emptyTubes: 2, targetMoves: 16, rng: &rng) {
                 return LevelDef(index: -1, tubes: deal.tubes, par: deal.par)
             }
             salt &+= 1
@@ -78,10 +109,10 @@ enum LevelGenerator {
     /// Every shipped level is then CERTIFIED: the recorded inverse sequence is
     /// replayed through the real gameplay rules, and the deal is accepted only
     /// if every inverse is legal and the board ends solved.
-    private static func shuffled(colors: Int, emptyTubes: Int, targetMoves: Int,
+    private static func shuffled(colorIds: [Int], emptyTubes: Int, targetMoves: Int,
                                  rng: inout SeededRNG) -> (tubes: [TubeState], par: Int)? {
-        let total = colors + emptyTubes
-        var tubes: [TubeState] = (0..<colors).map { color in
+        let total = colorIds.count + emptyTubes
+        var tubes: [TubeState] = colorIds.map { color in
             TubeState(segments: Array(repeating: color, count: tubeCapacity))
         } + Array(repeating: TubeState(segments: []), count: emptyTubes)
 
@@ -125,7 +156,7 @@ enum LevelGenerator {
         guard isSolved(sim) else { return nil }
 
         // The inverse sequence IS a solution, so par stays fair and achievable.
-        let par = reverse.count + colors
+        let par = reverse.count + colorIds.count
         return (tubes, par)
     }
 }

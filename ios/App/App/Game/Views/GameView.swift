@@ -447,8 +447,19 @@ struct GameView: View {
     /// GeometryReader, so the panel never sits under the camera cutout
     /// and the tubes never slide under the panel.
     private func playRect(for size: CGSize, insets: EdgeInsets) -> CGRect {
-        let boardWidth = max(1, size.width - insets.leading - insets.trailing
-                             - Self.sidePanelWidth)
+        // Density decision (Dec 10): the trailing safe-area inset was
+        // subtracted from the board AND left bare between board and
+        // panel — ~62pt of dead recess on a 16 Pro, 13.8% of the width
+        // with the leading side, where the approved mock's cabinet runs
+        // edge to edge. The board now extends to 8pt short of the panel.
+        // Floored at the old width so inset-free phones (SE) never lose
+        // board: their rect already ends at the panel, and 7 columns
+        // (the 13/14-bottle cap) needs every point of it.
+        let legacyWidth = size.width - insets.leading - insets.trailing
+            - Self.sidePanelWidth
+        let boardWidth = max(1, legacyWidth,
+                             size.width - insets.leading
+                                - Self.sidePanelWidth - 8)
         let boardHeight = max(1, size.height - insets.top - insets.bottom
                               - Self.hudHeight)
         return CGRect(x: insets.leading, y: insets.bottom,

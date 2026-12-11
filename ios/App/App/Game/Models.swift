@@ -157,6 +157,13 @@ struct BoardLayout {
     /// Wide-board column search: the column count that makes tubes biggest.
     /// Ties break toward a balanced last row (no lone tube stranded on a
     /// second row), then toward more columns (a wider spread).
+    ///
+    /// The 45pt landscape width floor participates in the search: a
+    /// candidate whose RENDERED row (floored width + real gap) exceeds
+    /// the available width is rejected, however good its modelled scale.
+    /// Without this, a 15-bottle board on an SE chose 8 columns and laid
+    /// out 440.9pt of bottles inside a 427pt play rect — tubes drawn
+    /// into the side panel (density decision, Dec 10).
     private static func wideColumns(count: Int, availableWidth: CGFloat,
                                     availableHeight: CGFloat) -> Int {
         guard count > 4 else { return count }
@@ -169,6 +176,11 @@ struct BoardLayout {
             let vertical = max(0.05, (availableHeight - CGFloat(rows) * 30)
                 / (CGFloat(rows) * 184 + CGFloat(rows - 1) * 30))
             let scale = min(1, horizontal, vertical)
+            let renderedWidth = max(45, ceil(68 * scale))
+            let renderedGap = max(20 * scale, 48 - renderedWidth)
+            let rowWidth = CGFloat(columns) * renderedWidth
+                + CGFloat(columns - 1) * renderedGap
+            guard rowWidth <= availableWidth + 0.1 else { continue }
             let inLastRow = count - (rows - 1) * columns
             let shortfall = columns - inLastRow
             if scale > bestScale + 1e-9
