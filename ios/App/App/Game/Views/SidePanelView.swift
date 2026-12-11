@@ -62,7 +62,7 @@ struct GameSidePanel: View {
                 .accessibilityIdentifier("side-panel")
                 .allowsHitTesting(false)
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
                     if engine.deadEnd && !deadEndDismissed {
                         deadEndCard
                     }
@@ -143,10 +143,13 @@ struct GameSidePanel: View {
                 Text("Apothecary Level \(meta.playerLevel)")
                     .font(.subheadline.bold())
                     .foregroundColor(darkText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .accessibilityIdentifier("player-level")
                 Spacer()
                 Text("\(meta.xpIntoLevel) / \(meta.xpNeededForNextLevel) XP")
-                    .font(.caption)
+                    .font(.caption2)
+                    .lineLimit(1)
                     .foregroundColor(mutedText)
             }
             ProgressView(value: Double(meta.xpIntoLevel),

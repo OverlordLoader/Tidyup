@@ -534,13 +534,25 @@ final class BoardScene: SKScene {
         // dipping in the middle. Behind the bottles (z -2.2), so it
         // shows in the gaps and margins, never over a neck.
         if hasPiece(5) {
+            // Vine line the leaves hang from, so they read as a
+            // garland rather than stray dots at neck height.
+            let vine = CGMutablePath()
+            vine.move(to: CGPoint(x: pr.minX + 24, y: frameTop - 12))
+            vine.addQuadCurve(to: CGPoint(x: pr.maxX - 24, y: frameTop - 12),
+                              control: CGPoint(x: pr.midX, y: frameTop - 30))
+            let vineNode = SKShapeNode(path: vine)
+            vineNode.strokeColor = UIColor(hex: theme.sage).withAlphaComponent(0.7)
+            vineNode.lineWidth = 2
+            vineNode.fillColor = .clear
+            vineNode.zPosition = -2.2
+            addChild(vineNode)
             let leaves = 15
             for i in 0..<leaves {
                 let t = CGFloat(i) / CGFloat(leaves - 1)
                 let x = pr.minX + 30 + t * (pr.width - 60)
                 let dip = sin(t * .pi) * 10
-                let leaf = SKShapeNode(ellipseOf: CGSize(width: 9, height: 14))
-                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.85)
+                let leaf = SKShapeNode(ellipseOf: CGSize(width: 7, height: 11))
+                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.75)
                 leaf.strokeColor = .clear
                 leaf.position = CGPoint(x: x, y: frameTop - 16 - dip)
                 leaf.zRotation = (t - 0.5) * 1.2
