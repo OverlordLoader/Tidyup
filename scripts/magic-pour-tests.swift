@@ -490,7 +490,7 @@ enum Haptics { static func tap() {}; static func complete() {} }
             let hudHeight: CGFloat = 52
             let safeWidth = screen.width - leading - trailing
             let safeHeight = screen.height - bottomInset
-            let boardWidth = safeWidth - panelWidth - 8
+            let boardWidth = safeWidth - panelWidth - ((leading + trailing) > 0 ? 8 : 2)
             let playRect = CGRect(x: leading, y: bottomInset,
                                   width: boardWidth,
                                   height: safeHeight - hudHeight)

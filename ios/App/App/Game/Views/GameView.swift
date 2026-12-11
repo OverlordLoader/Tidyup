@@ -535,9 +535,12 @@ struct GameView: View {
         // short of it, so boardWidth = size.width - panel - 8 with NO
         // inset term. Height likewise: safe height minus HUD only
         // (insets.top/bottom are already excluded from size.height).
-        // SE (no insets): 667-240-8 = 419 wide, 375-52 = 323 tall;
-        // 7 columns at the 45pt floor need 374pt of the 387 available.
-        let boardWidth = max(1, size.width - Self.sidePanelWidth - 8)
+        // SE (no insets): the 8pt gap would break the 13/14 cap —
+        // 7 columns render 389.5pt wide and need the full 395pt
+        // available in a 427pt rect — so inset-free phones keep a
+        // 2pt gap (there is no dead wall to reclaim there anyway).
+        let panelGap: CGFloat = (insets.leading + insets.trailing) > 0 ? 8 : 2
+        let boardWidth = max(1, size.width - Self.sidePanelWidth - panelGap)
         let boardHeight = max(1, size.height - Self.hudHeight)
         return CGRect(x: insets.leading, y: insets.bottom,
                       width: boardWidth, height: boardHeight)
