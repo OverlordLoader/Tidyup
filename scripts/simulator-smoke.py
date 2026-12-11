@@ -112,8 +112,12 @@ def main():
                      startup_raw_pixels=f"{raw_w}x{raw_h}",
                      startup_dynamic_island_cropped="left 160px (pill edge measured x=151); raw kept as startup-raw.png",
                      startup_rotated_from_portrait_framebuffer=rotated)
+        # 12 UI tests now (restoration before/after captures added
+        # Dec 11): green runs take 560-700s of test time and slow
+        # runners pushed the suite past the old 940s cap mid-test
+        # (runs 48797787781 x2, 10-11 tests passed, no failures).
         subprocess.run([sys.executable, "scripts/test-game-ui.py", "--device", device_id],
-                       check=True, timeout=940)
+                       check=True, timeout=1260)
         proof["ui_flow"] = "passed: cabinet startup (plaque/shelf/doors/Play/sideboard), landscape layout/panel/quest slot/orientation lock, gameplay shelf planks + meniscus, magic/undo/relaunch/win/next/levels, final-level touch targets and installed icon, daily challenge/gift/wheel with once-per-day refusal, C-L landscape screens (home cosmetics, gift one-row, wheel two-column, 8-column level select, two-column stats, daily HUD streak chip) + full-frame panel captures"
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip Tidyup-Simulator.zip.\n"
