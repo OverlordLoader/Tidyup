@@ -345,7 +345,7 @@ final class GameFlowUITests: XCTestCase {
         }
         XCTAssertTrue(completedBottle,
                       "no bottle completed in the first 10 solver moves — the completed-bottle capture (seamless liquid + cork) has no subject")
-        app.buttons["Restart"].tap()
+        app.buttons["panel-restart"].tap()
         ready(app.buttons["tube-0"])
         XCTAssertEqual(app.buttons["tube-0"].label, uiTubeLabel(freshBoard[0], index: 0))
 
