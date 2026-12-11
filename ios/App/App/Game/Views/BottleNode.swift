@@ -285,6 +285,7 @@ final class BottleNode: SKNode {
     private var glowNode: SKSpriteNode!
     private var hintGlowNode: SKSpriteNode!
     private var corkNode: SKNode?
+    private var glassStreaks: [(node: SKShapeNode, alpha: CGFloat)] = []
     private var labelNode: SKNode?
     private var home: CGPoint = .zero
 
@@ -406,6 +407,7 @@ final class BottleNode: SKNode {
         stripe.strokeColor = .clear
         stripe.zPosition = 11
         addChild(stripe)
+        glassStreaks.append((stripe, stripe.alpha))
         let glint = SKShapeNode(rect: CGRect(x: -w / 2 + w * 0.30,
                                              y: shoulderY - 48,
                                              width: max(2, w * 0.045), height: 40),
@@ -414,6 +416,7 @@ final class BottleNode: SKNode {
         glint.strokeColor = .clear
         glint.zPosition = 11
         addChild(glint)
+        glassStreaks.append((glint, glint.alpha))
         // Fainter streak down the right side, so the glass reads as a
         // rounded volume rather than a flat pane.
         let rightStreak = SKShapeNode(rect: CGRect(x: w / 2 - w * 0.21, y: 24,
@@ -424,6 +427,7 @@ final class BottleNode: SKNode {
         rightStreak.strokeColor = .clear
         rightStreak.zPosition = 11
         addChild(rightStreak)
+        glassStreaks.append((rightStreak, rightStreak.alpha))
 
         // Liquids, clipped to the true interior shape: the body interior
         // (rounded) plus the neck interior above it. The mask insets
@@ -485,6 +489,10 @@ final class BottleNode: SKNode {
         // through; edges, base band and streaks carry the vessel.
         glassNode.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
             .withAlphaComponent(totalUnits > 0.01 ? 0.10 : 0.06)
+        // Empty: streaks fade too, so no grey bars read as contents.
+        for streak in glassStreaks {
+            streak.node.alpha = totalUnits > 0.01 ? 1 : 0.45
+        }
         let surfaceY = LiquidRenderer.inset(for: tubeW) + totalUnits * segH
         liquidLayer.removeAllChildren()
         liquidLayer.position = CGPoint(x: 0, y: surfaceY)

@@ -554,7 +554,7 @@ final class BoardScene: SKScene {
             sign.strokeColor = UIColor(hex: gilded ? theme.brassLight : theme.brassDark)
             sign.lineWidth = 2
             sign.position = CGPoint(x: r.midX, y: r.midY)
-            sign.zPosition = -2.15
+            sign.zPosition = -0.8
             addChild(sign)
             let label = SKLabelNode(fontNamed: "Georgia-Bold")
             label.text = "APOTHECARY"
@@ -563,7 +563,7 @@ final class BoardScene: SKScene {
             label.verticalAlignmentMode = .center
             label.horizontalAlignmentMode = .center
             label.position = sign.position
-            label.zPosition = -2.1
+            label.zPosition = -0.75
             addChild(label)
         }
         // Engraved plaque beside the sign, same clear band.
@@ -578,7 +578,7 @@ final class BoardScene: SKScene {
             plaque.strokeColor = UIColor(hex: theme.brassDark)
             plaque.lineWidth = 2
             plaque.position = CGPoint(x: r.midX, y: r.midY)
-            plaque.zPosition = -2.15
+            plaque.zPosition = -0.8
             addChild(plaque)
             let label = SKLabelNode(fontNamed: "Georgia-Bold")
             label.text = "✦ FINE ELIXIRS ✦"
@@ -587,14 +587,14 @@ final class BoardScene: SKScene {
             label.verticalAlignmentMode = .center
             label.horizontalAlignmentMode = .center
             label.position = plaque.position
-            label.zPosition = -2.1
+            label.zPosition = -0.75
             addChild(label)
             for dx in [-(r.width / 2 - 10), r.width / 2 - 10] {
                 let rivet = SKShapeNode(circleOfRadius: 2.5)
                 rivet.fillColor = UIColor(hex: theme.brassDark)
                 rivet.strokeColor = .clear
                 rivet.position = CGPoint(x: r.midX + dx, y: r.midY)
-                rivet.zPosition = -2.1
+                rivet.zPosition = -0.75
                 addChild(rivet)
             }
         }
@@ -610,7 +610,7 @@ final class BoardScene: SKScene {
             rack.strokeColor = UIColor(hex: theme.honeyOak).withAlphaComponent(0.6)
             rack.lineWidth = 1.5
             rack.position = CGPoint(x: rackX, y: rackY)
-            rack.zPosition = -2.4
+            rack.zPosition = -0.85
             addChild(rack)
             for row in 0..<2 {
                 for col in 0..<3 {
@@ -620,7 +620,7 @@ final class BoardScene: SKScene {
                     cork.lineWidth = 1
                     cork.position = CGPoint(x: rackX - 11 + CGFloat(col) * 11,
                                             y: rackY - 7 + CGFloat(row) * 14)
-                    cork.zPosition = -2.3
+                    cork.zPosition = -0.8
                     addChild(cork)
                 }
             }
