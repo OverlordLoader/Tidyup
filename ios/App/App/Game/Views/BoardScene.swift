@@ -105,7 +105,7 @@ final class BoardScene: SKScene {
         let light = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: theme.warmLight),
                                  size: CGSize(width: size.width * 1.2, height: size.height * 0.9))
         light.colorBlendFactor = 1
-        light.alpha = 0.16
+        light.alpha = 0.26
         light.position = CGPoint(x: size.width / 2, y: size.height * 0.92)
         light.zPosition = -9
         addChild(light)
@@ -144,9 +144,9 @@ final class BoardScene: SKScene {
             // Lantern glow halo.
             let halo = SKSpriteNode(texture: NodeTextures.glow,
                                     color: UIColor(hex: theme.warmLight),
-                                    size: CGSize(width: 120, height: 120))
+                                    size: CGSize(width: 160, height: 160))
             halo.colorBlendFactor = 1
-            halo.alpha = 0.20
+            halo.alpha = 0.34
             halo.position = CGPoint(x: cornerX, y: topY - 16)
             halo.zPosition = -8.5
             addChild(halo)
@@ -168,7 +168,7 @@ final class BoardScene: SKScene {
                                     color: UIColor(hex: theme.warmLight),
                                     size: CGSize(width: 20, height: 26))
             core.colorBlendFactor = 1
-            core.alpha = 0.85
+            core.alpha = 0.95
             core.position = CGPoint(x: cornerX, y: topY - 22)
             core.zPosition = -8.4
             addChild(core)
@@ -184,8 +184,8 @@ final class BoardScene: SKScene {
                 stem.zRotation = CGFloat(i) * 0.10
                 stem.zPosition = -8.5
                 addChild(stem)
-                let leaf = SKShapeNode(ellipseOf: CGSize(width: 9, height: 16))
-                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.5)
+                let leaf = SKShapeNode(ellipseOf: CGSize(width: 7, height: 12))
+                leaf.fillColor = UIColor(hex: theme.sage).withAlphaComponent(0.65)
                 leaf.strokeColor = .clear
                 leaf.position = CGPoint(x: herbX + CGFloat(i) * 7,
                                         y: topY - 52 - abs(CGFloat(i)) * 3)
@@ -206,7 +206,7 @@ final class BoardScene: SKScene {
                 rect: CGRect(x: -13, y: -panelH / 2, width: 26, height: panelH),
                 cornerRadius: 8)
             panel.fillColor = UIColor(hex: theme.darkWalnut).withAlphaComponent(0.55)
-            panel.strokeColor = UIColor(hex: theme.honeyOak).withAlphaComponent(0.35)
+            panel.strokeColor = UIColor(hex: theme.honeyOak).withAlphaComponent(0.20)
             panel.lineWidth = 2
             panel.position = CGPoint(x: panelX, y: rect.midY - rect.height * 0.08)
             panel.zPosition = -8.5

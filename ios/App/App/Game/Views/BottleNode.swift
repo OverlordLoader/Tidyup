@@ -43,6 +43,26 @@ enum NodeTextures {
         }
         return SKTexture(image: img)
     }
+
+    /// Horizontal gradient texture: cylindrical shading across a liquid
+    /// column (dark edge, bright core, dark edge) so a band reads as a
+    /// glossy volume at thumbnail size, not a flat pastel stripe.
+    static func horizontalGradient(stops: [(UIColor, CGFloat)], width: Int = 64) -> SKTexture {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: 2))
+        let img = renderer.image { ctx in
+            let c = ctx.cgContext
+            let colors = stops.map { $0.0.cgColor }
+            let locations = stops.map { $0.1 }
+            guard let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                        colors: colors as CFArray,
+                                        locations: locations) else { return }
+            c.drawLinearGradient(grad,
+                                 start: CGPoint(x: 0, y: 0),
+                                 end: CGPoint(x: CGFloat(width), y: 0),
+                                 options: [])
+        }
+        return SKTexture(image: img)
+    }
 }
 
 // MARK: - Liquid renderer
@@ -95,11 +115,21 @@ enum LiquidRenderer {
     /// tick would churn allocations mid-animation. Same for the sheen.
     private static var gradientTextures: [Int: SKTexture] = [:]
     private static let sheenTexture: SKTexture = NodeTextures.verticalGradient(
-        top: UIColor(white: 1, alpha: 0.16), bottom: UIColor(white: 1, alpha: 0))
+        top: UIColor(white: 1, alpha: 0.22), bottom: UIColor(white: 1, alpha: 0))
+
+    /// Cylindrical shading overlay shared by every liquid column.
+    private static let cylinderTexture: SKTexture = NodeTextures.horizontalGradient(stops: [
+        (UIColor(white: 0, alpha: 0.20), 0),
+        (UIColor(white: 0, alpha: 0.02), 0.22),
+        (UIColor(white: 1, alpha: 0.20), 0.42),
+        (UIColor(white: 1, alpha: 0.02), 0.62),
+        (UIColor(white: 0, alpha: 0.22), 1),
+    ])
 
     private static func gradientTexture(for color: GameColor, id: Int) -> SKTexture {
         if let tex = gradientTextures[id] { return tex }
-        let tex = NodeTextures.verticalGradient(top: color.lightSK, bottom: color.skColor)
+        let tex = NodeTextures.verticalGradient(
+            top: color.skColor.lightened(0.16), bottom: color.skColor.darkened(0.07))
         gradientTextures[id] = tex
         return tex
     }
@@ -155,6 +185,11 @@ enum LiquidRenderer {
             size: CGSize(width: w, height: totalHeight))
         sheen.position = CGPoint(x: 0, y: -totalHeight / 2)
         node.addChild(sheen)
+        let cylinder = SKSpriteNode(
+            texture: cylinderTexture,
+            size: CGSize(width: w, height: totalHeight))
+        cylinder.position = CGPoint(x: 0, y: -totalHeight / 2)
+        node.addChild(cylinder)
         // Curved highlighted meniscus on the top surface only: a bright
         // light-color cap flush with the surface, plus a thin white gloss
         // cap. The old 15pt ellipse bulged above the surface and read as
@@ -172,7 +207,7 @@ enum LiquidRenderer {
         let glossH = max(2, meniscusH * 0.375)
         let gloss = SKShapeNode(ellipseOf: CGSize(width: (w - 6) * 0.7, height: glossH))
         gloss.position = CGPoint(x: 0, y: -glossH / 2)
-        gloss.fillColor = UIColor(white: 1, alpha: 0.75)
+        gloss.fillColor = UIColor(white: 1, alpha: 0.9)
         gloss.strokeColor = .clear
         node.addChild(gloss)
         // Color Assistance: one SMALL glyph per color run, centered in
@@ -324,8 +359,8 @@ final class BottleNode: SKNode {
         let glass = SKShapeNode(path: glassPath)
         glass.fillColor = UIColor(hex: CabinetTheme.honeyOak.glassTint)
             .withAlphaComponent(0.10)
-        glass.strokeColor = UIColor(white: 1, alpha: 0.75)
-        glass.lineWidth = 2.5
+        glass.strokeColor = UIColor(white: 1, alpha: 0.92)
+        glass.lineWidth = 3
         glass.zPosition = 10
         addChild(glass)
 
@@ -347,7 +382,7 @@ final class BottleNode: SKNode {
                                               width: max(3, w * 0.09),
                                               height: max(20, shoulderY - 22)),
                                  cornerRadius: 3)
-        stripe.fillColor = UIColor(white: 1, alpha: 0.20)
+        stripe.fillColor = UIColor(white: 1, alpha: 0.30)
         stripe.strokeColor = .clear
         stripe.zPosition = 11
         addChild(stripe)
@@ -355,7 +390,7 @@ final class BottleNode: SKNode {
                                              y: shoulderY - 48,
                                              width: max(2, w * 0.045), height: 40),
                                 cornerRadius: 1.5)
-        glint.fillColor = UIColor(white: 1, alpha: 0.35)
+        glint.fillColor = UIColor(white: 1, alpha: 0.48)
         glint.strokeColor = .clear
         glint.zPosition = 11
         addChild(glint)

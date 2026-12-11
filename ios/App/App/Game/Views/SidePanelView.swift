@@ -204,6 +204,14 @@ struct GameSidePanel: View {
         }
     }
 
+    /// Tool-button fill: warm walnut gradient (lit top edge) instead of
+    /// flat brown, so the panel reads as polished wood at thumbnail
+    /// size. Disabled state still dims via the cell opacity.
+    private var toolButtonBackground: LinearGradient {
+        LinearGradient(colors: [Color(hex: 0x7D5133), Color(hex: 0x54331F)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
     /// The mock's fourth tool: Restart, free as always (no hearts, no
     /// cost). Same action as the HUD restart.
     private var restartCell: some View {
@@ -218,8 +226,10 @@ struct GameSidePanel: View {
             }
             .foregroundColor(ivoryText)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(walnut.opacity(engine.busy || engine.won ? 0.35 : 1))
+            .background(toolButtonBackground)
             .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14)
+                .stroke(Color(hex: 0xC8965D).opacity(0.45), lineWidth: 1))
             .opacity(engine.busy || engine.won ? 0.55 : 1)
         }
         .disabled(engine.busy || engine.won)
@@ -262,8 +272,10 @@ struct GameSidePanel: View {
                 }
                 .foregroundColor(ivoryText)
                 .frame(maxWidth: .infinity, minHeight: compact ? 40 : 44)
-                .background(walnut.opacity(disabled ? 0.35 : 1))
+                .background(toolButtonBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color(hex: 0xC8965D).opacity(0.45), lineWidth: 1))
                 .opacity(disabled ? 0.55 : 1)
                 Text("\(count)")
                     .font(.caption2.bold())
