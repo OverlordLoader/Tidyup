@@ -374,10 +374,11 @@ struct GameSidePanel: View {
                     Image(systemName: "archivebox.fill")
                         .foregroundColor(Color(hex: 0xFF8A00))
                         .font(.caption)
-                    Text("Cabinet Restoration")
+                    // Short label fits 168pt; accessibility
+                    // label below keeps the full name.
+                    Text("Restoration")
                         .font(.subheadline.bold())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.65)
                         .foregroundColor(darkText)
                     Spacer()
                     Text("\(restored.count)/\(CabinetRestoration.pieces.count)")
