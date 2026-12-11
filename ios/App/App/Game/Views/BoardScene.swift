@@ -447,16 +447,6 @@ final class BoardScene: SKScene {
                     pane.position = CGPoint(x: sx, y: frameMidY)
                     pane.zPosition = -2.45
                     addChild(pane)
-                    // Sheen stays inside the pane: at frameH * 0.5
-                    // its rotation threw a long diagonal streak
-                    // across the cabinet bottom (r2 captures).
-                    let sheen = SKSpriteNode(
-                        color: UIColor(white: 1, alpha: 0.20),
-                        size: CGSize(width: 3, height: frameH * 0.30))
-                    sheen.position = CGPoint(x: sx - 1, y: frameMidY + frameH * 0.08)
-                    sheen.zRotation = 0.18
-                    sheen.zPosition = -2.44
-                    addChild(sheen)
                 }
                 // Brass Knobs (restoration piece 1): absent until
                 // the first completed level earns them.
