@@ -223,7 +223,7 @@ struct ContentView: View {
             Haptics.tap()
             showCollection = true
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 5) {
                 ForEach(CabinetRestoration.pieces) { piece in
                     let isRestored = completedLevels >= piece.requiredLevels
                     Image(systemName: piece.icon)
@@ -231,13 +231,15 @@ struct ContentView: View {
                         .foregroundColor(isRestored
                             ? CabinetTheme.honeyOak.brassLightColor
                             : Color.white.opacity(0.22))
-                        .frame(width: 24, height: 24)
+                        .frame(width: 20, height: 20)
                         .background(CabinetTheme.honeyOak.walnutColor
                             .opacity(isRestored ? 0.95 : 0.4))
                         .clipShape(Circle())
                 }
                 Text("Collection \(restored.count)/\(CabinetRestoration.pieces.count)")
                     .font(.caption.bold())
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundColor(CabinetTheme.honeyOak.ivoryTextColor.opacity(0.85))
                 Image(systemName: "chevron.right")
                     .font(.caption2.bold())
