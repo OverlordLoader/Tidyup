@@ -377,8 +377,9 @@ struct GameSidePanel: View {
                     // Short label fits 168pt; accessibility
                     // label below keeps the full name.
                     Text("Restoration")
-                        .font(.subheadline.bold())
+                        .font(.caption.bold())
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundColor(darkText)
                     Spacer()
                     Text("\(restored.count)/\(CabinetRestoration.pieces.count)")
