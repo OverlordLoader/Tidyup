@@ -1118,8 +1118,16 @@ final class GameFlowUITests: XCTestCase {
         app.buttons["levels"].tap()
         ready(app.buttons["level-2"])
         capture("level-select-100")
-        for _ in 0..<12 where !app.buttons["level-100"].isHittable {
-            app.swipeUp()
+        // LazyVGrid virtualizes: level-100 does not exist until scrolled
+        // near. Coordinate-drag the scroll view (app.swipeUp() is
+        // unreliable in landscape, see dragListDown) until it appears.
+        let grid = app.scrollViews.firstMatch
+        for _ in 0..<30 where !app.buttons["level-100"].isHittable {
+            if grid.exists {
+                dragListDown(grid)
+            } else {
+                app.swipeUp()
+            }
         }
         ready(app.buttons["level-100"])
         app.buttons["level-100"].tap()
