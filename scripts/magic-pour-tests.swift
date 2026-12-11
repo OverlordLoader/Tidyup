@@ -5,7 +5,10 @@ func histogram(_ tubes: [TubeState]) -> [Int: Int] {
     tubes.flatMap(\.segments).reduce(into: [:]) { $0[$1, default: 0] += 1 }
 }
 func check(_ value: @autoclosure () -> Bool, _ message: String) {
-    precondition(value(), message)
+    if !value() {
+        FileHandle.standardError.write(Data("CHECK FAILED: \(message)\n".utf8))
+        preconditionFailure(message)
+    }
 }
 
 /// Find a short legal pour sequence from a level board to a board with no

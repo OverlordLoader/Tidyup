@@ -110,7 +110,10 @@ struct BoardLayout {
         let availableHeight = max(1, rect.height - (playRect == nil ? 0 : 16))
         let columns: Int
         if playRect == nil {
-            columns = count <= 4 ? count : (count <= 6 ? 3 : (count <= 8 ? 4 : 5))
+            // Portrait is legacy (the game is landscape-locked), but the
+            // layout must still fit: past 12 tubes 5 columns overflow a
+            // 430pt-wide portrait rect, so dense boards drop to 4.
+            columns = count <= 4 ? count : (count <= 6 ? 3 : (count <= 8 ? 4 : (count <= 12 ? 5 : 4)))
         } else {
             columns = Self.wideColumns(count: count, availableWidth: availableWidth,
                                        availableHeight: availableHeight)
